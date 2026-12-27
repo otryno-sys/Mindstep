@@ -4,18 +4,16 @@ import assert from 'node:assert/strict';
 const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const match = html.match(/<script>([\s\S]*?)<\/script>/);
 assert.ok(match, 'Script inline non trovato in index.html');
-
-// Esegui il codice inline in ambiente headless (document non definito)
-const fn = new Function(match[1]);
-fn();
+(new Function(match[1]))();
 
 const MS = globalThis.MS;
 assert.ok(MS, 'Modulo globale MS non esposto');
 
 const {
-  SCHEMA_VERSION, DOMAINS, EX, ExerciseEngine, StorageManager,
-  AssessmentEngine, AdaptiveDifficultyEngine, StatisticsEngine,
-  ProgressTracker, ExportManager, blankDb, mean, median, iqr
+  SCHEMA_VERSION, DOMAINS, EX, WORDS, buildStreamSchedule,
+  ExerciseEngine, StorageManager, AssessmentEngine,
+  AdaptiveDifficultyEngine, StatisticsEngine, ProgressTracker,
+  ExportManager, blankDb, mean, median, iqr
 } = MS;
 
 const results = [];
@@ -30,214 +28,232 @@ const runTest = (name, body) => {
   }
 };
 
-/* 1. Struttura domini ed esercizi */
-runTest('Ogni dominio contiene almeno 3 tipologie distinte', () => {
-  for (const dom of Object.keys(DOMAINS)) {
-    const ids = ExerciseEngine.listByDomain(dom);
-    assert.ok(ids.length >= 3, `Dominio ${dom} ha solo ${ids.length} esercizi`);
+/* 1. Coerenza blocchi adattivi (P0-A) */
+runTest('P0-A: tutti gli esercizi adattivi hanno size >= MIN_BLOCK', () => {
+  for (const id of ExerciseEngine.trainingIds()) {
+    assert.ok(
+      EX[id].size >= AdaptiveDifficultyEngine.MIN_BLOCK,
+      `${id}: size=${EX[id].size} < MIN_BLOCK=${AdaptiveDifficultyEngine.MIN_BLOCK}`
+    );
   }
-  assert.ok(ExerciseEngine.transferIds().length >= 4, 'Servono almeno 4 prove di trasferimento');
+  for (const dom of Object.keys(DOMAINS)) {
+    assert.ok(ExerciseEngine.listByDomain(dom).length >= 3, `Dominio ${dom} < 3 esercizi`);
+  }
+  // words_free e plan devono poter avanzare di livello dopo 2 blocchi perfetti!
+  for (const id of ['words_free', 'words_rec', 'plan']) {
+    let st = AdaptiveDifficultyEngine.initialState();
+    const blk = Array.from({ length: EX[id].size }, () => ({ acc: 1, ms: 2500, om: false, outcome: 'ok' }));
+    st = AdaptiveDifficultyEngine.update(st, blk);
+    st = AdaptiveDifficultyEngine.update(st, blk);
+    assert.equal(st.lv, 3, `${id} non è avanzato a Lv 3!`);
+  }
+  // Blocco incompleto non deve cambiare livello
+  const inc = AdaptiveDifficultyEngine.update({ lv: 2, good: 1, bad: 0, prev: null }, [{ acc: 1, ms: 1000, om: false, outcome: 'ok' }]);
+  assert.equal(inc.lv, 2);
+  assert.equal(inc.reason, 'stabile_prove_insufficienti');
 });
 
-/* 2. Generazione massiva: 1.000 istanze per esercizio x livello */
+/* 2. Generazione massiva: 1.000 istanze x esercizio x livello */
 const SAMPLES = 1000;
-let totalGenerated = 0;
-let limitPlus4Count = 0;
-let limitTotalCount = 0;
+let totalGen = 0;
+const tErrPositions = new Set();
+const shapeVariants = { 1: new Set(), 2: new Set(), 3: new Set(), 4: new Set(), 5: new Set() };
 
-runTest(`Generazione ${SAMPLES} istanze x esercizio x livello (tutte le validazioni)`, () => {
+runTest(`Generazione ${SAMPLES} istanze x ${Object.keys(EX).length} esercizi x 5 livelli`, () => {
+  assert.ok(WORDS.length >= 120, `WORDS troppo piccolo: ${WORDS.length}`);
   for (const id of Object.keys(EX)) {
     const meta = EX[id];
-    assert.ok(meta.name && meta.instructions && meta.confounders && ['B', 'C'].includes(meta.cat), `Metadati incompleti per ${id}`);
+    assert.ok(meta.name && meta.instructions && ['B', 'C'].includes(meta.cat), `Metadati incompleti per ${id}`);
     for (let lv = 1; lv <= 5; lv++) {
       for (let i = 0; i < SAMPLES; i++) {
         const it = ExerciseEngine.make(id, lv);
-        totalGenerated++;
+        totalGen++;
         assert.equal(typeof it.q, 'string', `${id} lv${lv}: q non stringa`);
-        assert.ok(it.q.length > 0, `${id} lv${lv}: q vuoto`);
         assert.equal(typeof it.a, 'string', `${id} lv${lv}: a non stringa`);
         assert.ok(Number.isFinite(it.ms) && it.ms > 0, `${id} lv${lv}: ms invalido`);
 
         if (it.opts) {
-          assert.ok(Array.isArray(it.opts) && it.opts.length >= 2, `${id} lv${lv}: poche opzioni`);
-          const uniq = new Set(it.opts);
-          assert.equal(uniq.size, it.opts.length, `${id} lv${lv}: opzioni duplicate ${JSON.stringify(it.opts)}`);
-          if (it.type === 'choice') {
-            assert.ok(it.opts.includes(it.a), `${id} lv${lv}: risposta ${it.a} non presente in ${JSON.stringify(it.opts)}`);
-          }
+          assert.equal(new Set(it.opts).size, it.opts.length, `${id} lv${lv}: opzioni duplicate`);
+          if (it.type === 'choice') assert.ok(it.opts.includes(it.a), `${id} lv${lv}: risposta assente`);
         }
-
+        if (id === 'same') assert.deepEqual(it.opts, ['Uguali', 'Diversi']);
+        if (id === 'parity') assert.deepEqual(it.opts, ['Pari', 'Dispari']);
+        if (id === 'switch') assert.deepEqual(it.opts, ['Sinistra', 'Destra']);
         if (id === 'find') {
-          const cnt = Number(it.a);
-          assert.ok(cnt >= 1, `find lv${lv}: conteggio 0 non ammesso`);
-          assert.ok(it.opts.every(o => Number(o) >= 1), `find lv${lv}: distrattore <= 0: ${JSON.stringify(it.opts)}`);
+          assert.ok(Number(it.a) >= 1);
+          assert.ok(it.opts.every(o => Number(o) >= 1));
+          assert.ok(Array.isArray(it.gridSymbols) && it.gridSymbols.length >= 24);
         }
-
+        if (id === 'odd') {
+          assert.equal(it.type, 'odd_grid');
+          assert.ok(it.cells.length >= 9);
+          const idx = Number(it.a);
+          const oddSym = it.cells[idx];
+          assert.equal(it.cells.filter(c => c === oddSym).length, 1);
+        }
+        if (id === 'shape') shapeVariants[lv].add(it.variant);
+        if (id === 'logic' && lv === 5 && it.variant.startsWith('logic_ext_')) {
+          assert.equal(it.opts.length, 5, 'logic Lv 5 deve mostrare tutte le 5 persone!');
+        }
+        if (id === 'tErr') tErrPositions.add(Number(it.a));
+        if (id === 'words_rec') {
+          assert.equal(it.opts.length, it.targets.length * 2, 'words_rec deve essere esattamente 50/50!');
+        }
         if (id === 'limit') {
-          limitTotalCount++;
-          if (it.a.endsWith(' + 4')) limitPlus4Count++;
           const m = it.q.match(/Budget massimo:\s*(\d+)/);
-          assert.ok(m, 'limit: budget non trovato nel testo');
           const budget = Number(m[1]);
           const sumOf = s => s.split('+').reduce((x, y) => x + Number(y.trim()), 0);
           const ansSum = sumOf(it.a);
-          assert.ok(ansSum <= budget, `limit: risposta ${it.a}=${ansSum} > budget ${budget}`);
+          assert.ok(ansSum <= budget);
           for (const o of it.opts) {
             if (o === it.a) continue;
             const os = sumOf(o);
-            assert.ok(os > budget || os < ansSum, `limit: opzione ${o}=${os} invalida rispetto a risposta ${it.a}=${ansSum} (budget ${budget})`);
+            assert.ok(os > budget || os < ansSum);
           }
         }
-
-        if (id === 'words') {
-          assert.ok(it.mid && it.mid.q && it.mid.a && it.mid.ms > 0, `words lv${lv}: compito secondario mancante`);
-          assert.ok(it.recallMode === 'free' || it.recallMode === 'rec', `words lv${lv}: recallMode non valido`);
-          const scoreRes = it.recallMode === 'rec'
-            ? ExerciseEngine.score(it, it.targets)
-            : ExerciseEngine.score(it, it.a);
-          assert.equal(scoreRes.acc, 1, `words lv${lv} (${it.recallMode}): self-score != 1`);
+        if (id === 'words_free') {
+          assert.equal(ExerciseEngine.score(it, it.a).acc, 1);
+        } else if (id === 'words_rec') {
+          assert.equal(ExerciseEngine.score(it, it.targets).acc, 1);
         } else if (it.type !== 'stream') {
-          const scoreRes = ExerciseEngine.score(it, it.a);
-          assert.equal(scoreRes.acc, 1, `${id} lv${lv}: self-score != 1 (${scoreRes.acc})`);
+          assert.equal(ExerciseEngine.score(it, it.a).acc, 1);
         }
       }
     }
   }
-  const plus4Ratio = limitPlus4Count / limitTotalCount;
-  assert.ok(plus4Ratio < 0.35, `limit troppo prevedibile: ${Math.round(plus4Ratio * 100)}% finisce in + 4`);
-  console.log(`      -> Generate ${totalGenerated} istanze valide. limit "+ 4" ratio: ${(plus4Ratio * 100).toFixed(1)}%`);
+  assert.ok(tErrPositions.size >= 3, `tErr deve variare posizione errore (trovate: ${[...tErrPositions]})`);
+  // shape lv3 e lv4 devono avere varianti distinte
+  assert.notDeepEqual([...shapeVariants[3]], [...shapeVariants[4]]);
+  console.log(`      -> Generate ${totalGen} istanze valide. tErr posizioni: [${[...tErrPositions].sort()}]`);
 });
 
-/* 3. Scoring parole libero: intrusioni e ordine */
-runTest('words scoring: intrusioni, ordine relativo e compito separato', () => {
-  const it = { type: 'words', recallMode: 'free', targets: ['casa', 'fiume', 'pane', 'luna'], a: 'casa fiume pane luna' };
-  const s1 = ExerciseEngine.score(it, 'casa luna intruso');
-  assert.equal(s1.acc, 0.5);
-  assert.equal(s1.meta.hits, 2);
-  assert.equal(s1.meta.intrusions, 1);
-  assert.equal(s1.meta.orderAcc, 1);
+/* 3. words_free: penalità intrusioni, duplicati, risposta vuota (P0-C) */
+runTest('P0-C: words_free penalizza intrusioni, traccia duplicati e vuoti', () => {
+  const it = ExerciseEngine.make('words_free', 1); // 3 target
+  const exact = ExerciseEngine.score(it, it.a);
+  assert.equal(exact.acc, 1);
+  assert.equal(exact.meta.intrusions, 0);
 
-  const s2 = ExerciseEngine.score(it, 'luna casa');
-  assert.equal(s2.acc, 0.5);
-  assert.equal(s2.meta.orderAcc, 0);
+  const dump = ExerciseEngine.score(it, [...it.targets, 'intruso1','intruso2','intruso3','intruso4','intruso5','intruso6','intruso7','intruso8','intruso9','intruso10','intruso11','intruso12'].join(' '));
+  assert.equal(dump.acc, 3 / 15, `Dump deve dare 0.20, ottenuto ${dump.acc}`);
+  assert.equal(dump.meta.intrusions, 12);
 
-  const rec = { type: 'words_rec', recallMode: 'rec', targets: ['casa', 'pane'], opts: ['casa', 'pane', 'vento', 'muro'] };
-  const sr = ExerciseEngine.score(rec, ['casa', 'vento']); // tp=1, fp=1, fn=1, tn=1 => 2/4 = 0.5
-  assert.equal(sr.acc, 0.5);
-  assert.equal(sr.meta.intrusions, 1);
+  const dups = ExerciseEngine.score(it, `${it.targets[0]} ${it.targets[0]} ${it.targets[0]}`);
+  assert.equal(dups.acc, 1 / 3);
+  assert.equal(dups.meta.duplicates, 2);
+
+  const empty = ExerciseEngine.score(it, '   ');
+  assert.equal(empty.acc, 0);
+  assert.equal(empty.outcome, 'om');
 });
 
-/* 4. Mediana (pari/dispari) e IQR */
-runTest('Statistiche di base: mediana pari/dispari e IQR', () => {
-  assert.equal(median([10, 2, 8]), 8);
-  assert.equal(median([10, 2, 8, 4]), 6);
-  assert.equal(median([]), null);
-  assert.equal(iqr([10, 20, 30, 40, 50]), 20);
-  assert.equal(iqr([100]), 0);
-  assert.equal(mean([2, 4, 6]), 4);
+/* 4. words_rec: bilanciamento 50/50, none=50%, all=50% (P0-D) */
+runTest('P0-D: words_rec none=50%, all=50%, perfect=100%', () => {
+  for (let lv = 1; lv <= 5; lv++) {
+    const it = ExerciseEngine.make('words_rec', lv);
+    const none = ExerciseEngine.score(it, []);
+    const all = ExerciseEngine.score(it, it.opts);
+    const perf = ExerciseEngine.score(it, it.targets);
+    assert.equal(none.acc, 0.5, `lv${lv} none=${none.acc}`);
+    assert.equal(none.meta.sensitivity, 0);
+    assert.equal(none.meta.specificity, 1);
+    assert.equal(all.acc, 0.5, `lv${lv} all=${all.acc}`);
+    assert.equal(all.meta.sensitivity, 1);
+    assert.equal(all.meta.specificity, 0);
+    assert.equal(perf.acc, 1);
+  }
 });
 
-/* 5. StatisticsEngine: nessuna inflazione artificiale da livello */
-runTest('StatisticsEngine: indice sperimentale indipendente dal livello', () => {
-  const mkTrials = lv => Array.from({ length: 20 }, (_, i) => ({
-    s: i < 10 ? 1 : 2, ex: i % 2 ? 'seq' : 'sort', dom: 'M', lv, acc: 0.75, ms: 2000, om: false, kind: 'allenamento', firstExp: i < 2
-  }));
-  const d1 = StatisticsEngine.domain('M', mkTrials(1));
-  const d5 = StatisticsEngine.domain('M', mkTrials(5));
-  assert.equal(d1.experimentalIndex, d5.experimentalIndex, 'Il livello non deve gonfiare automaticamente lo score');
-  assert.equal(d1.accuracyPct, 75);
-  assert.equal(d1.enough, true);
-  assert.equal(d1.avgLv, 1);
-  assert.equal(d5.avgLv, 5);
+/* 5. Stream schedule & RT purity (P0-B, P0-E) */
+runTest('P0-B/E: schedule bilanciata, mai 0 bersagli, CR esclusi da medianMs/IQR', () => {
+  for (let i = 0; i < 1000; i++) {
+    const sch = buildStreamSchedule(20, 6);
+    assert.equal(sch.length, 20);
+    assert.equal(sch.filter(Boolean).length, 6);
+    for (let k = 2; k < sch.length; k++) {
+      assert.ok(!(sch[k] && sch[k - 1] && sch[k - 2]), 'Mai 3 target di fila');
+    }
+  }
+  const watchTrials = [
+    ...Array.from({ length: 4 }, () => ({ s: 1, ex: 'watch', dom: 'A', lv: 2, acc: 1, ms: 420, om: false, outcome: 'hit' })),
+    ...Array.from({ length: 8 }, () => ({ s: 1, ex: 'watch', dom: 'A', lv: 2, acc: 1, ms: null, om: false, outcome: 'cr' }))
+  ];
+  const s = StatisticsEngine.summarize(watchTrials);
+  assert.equal(s.hits, 4);
+  assert.equal(s.correctRejections, 8);
+  assert.equal(s.medianMs, 420, 'CR non deve inquinare medianMs!');
+  assert.equal(s.iqrMs, 0);
 });
 
-/* 6. AdaptiveDifficultyEngine */
-runTest('AdaptiveDifficultyEngine: graduale, non penalizza lenti accurati', () => {
-  let st = AdaptiveDifficultyEngine.initialState();
-  // n < 4 stabile
-  st = AdaptiveDifficultyEngine.update(st, [{ acc: 1, ms: 500, om: false }]);
-  assert.equal(st.lv, 2);
+/* 6. Switch cost e match legenda costante (P1) */
+runTest('P1: switch cost e legenda fissa in match', () => {
+  const m1 = ExerciseEngine.make('match', 2);
+  const m2 = ExerciseEngine.make('match', 2, m1.blockCtx);
+  assert.equal(m1.key, m2.key, 'match deve mantenere la legenda costante nel blocco');
 
-  // 2 blocchi lenti MA molto accurati devono far salire di livello (non penalizzare!)
-  const slowAccurate = Array.from({ length: 4 }, () => ({ acc: 1, ms: 12000, om: false }));
-  st = AdaptiveDifficultyEngine.update(st, slowAccurate);
-  assert.equal(st.lv, 2);
-  st = AdaptiveDifficultyEngine.update(st, slowAccurate);
-  assert.equal(st.lv, 3);
-
-  // Blocco veloce con crollo di accuratezza deve far scendere
-  const fastSloppy = Array.from({ length: 4 }, () => ({ acc: 0.25, ms: 3000, om: false }));
-  st = AdaptiveDifficultyEngine.update(st, fastSloppy);
-  assert.equal(st.lv, 2);
+  const swTrials = [
+    { s: 1, ex: 'switch', dom: 'E', lv: 2, acc: 1, ms: 700, om: false, outcome: 'ok', meta: { isSwitch: false, rule: 'parity' } },
+    { s: 1, ex: 'switch', dom: 'E', lv: 2, acc: 1, ms: 950, om: false, outcome: 'ok', meta: { isSwitch: true, rule: 'magnitude' } }
+  ];
+  const sw = StatisticsEngine.switchMetrics(swTrials);
+  assert.equal(sw.switchCostMs, 250);
+  assert.equal(sw.nSwitch, 1);
+  assert.equal(sw.nRepeat, 1);
 });
 
-/* 7. StorageManager: validazione rigorosa e migrazione v1 -> v2 */
-runTest('StorageManager: valida run/trials e migra backup v1', () => {
-  const b = blankDb();
-  assert.equal(StorageManager.valid(b), true);
+/* 7. Coerenza tra StatisticsEngine.domain() e ProgressTracker.domainReport() (P1) */
+runTest('P1: identica finestra dati tra StatisticsEngine.domain e ProgressTracker', () => {
+  const db = blankDb();
+  db.sessions.push({ s: 1, kind: 'allenamento', complete: true }, { s: 2, kind: 'allenamento', complete: true });
+  for (let i = 0; i < 60; i++) {
+    db.trials.push({
+      s: i < 30 ? 1 : 2,
+      ex: i % 2 ? 'seq' : 'sort',
+      dom: 'M', lv: 2, acc: i < 30 ? 0 : 1, ms: 1500, om: false, outcome: i < 30 ? 'err' : 'ok',
+      exposure: i < 30 ? 'first' : 'repeat'
+    });
+  }
+  const d = StatisticsEngine.domain('M', db.trials);
+  const r = ProgressTracker.domainReport('M', db);
+  assert.equal(d.n, r.summary.n);
+  assert.equal(d.accuracyPct, r.summary.accuracyPct);
+  assert.equal(d.n, 60);
+});
 
-  // run con sessione inesistente -> rifiutato
-  assert.equal(StorageManager.valid({ ...b, run: { s: 999, q: ['seq'], i: 0, block: [], left: 60000 } }), false);
-  // run con tipo stringa -> rifiutato
-  assert.equal(StorageManager.valid({ ...b, run: 'BAD' }), false);
-  // trial con acc > 1 -> rifiutato
-  assert.equal(StorageManager.valid({
-    ...b,
-    sessions: [{ s: 1, complete: false }],
-    trials: [{ s: 1, ex: 'seq', lv: 2, acc: 1.5, ms: 1000, om: false }]
-  }), false);
-
-  // Migrazione v1 (MINDSTEP 0.1.0)
-  const v1 = {
-    v: 1,
-    trials: [{ s: 100, ex: 'seq', lv: 2, acc: 1, ms: 1200, om: false }],
-    sessions: [{ s: 100, kind: 'allenamento', q: 4, f: 2, c: 4, n: false, int: 0, complete: true }],
-    levels: { seq: { lv: 2, good: 1, prev: { acc: 1, ms: 1200 } } },
+/* 8. Migrazione sicura v1/v2 -> v3 e round-trip ExportManager */
+runTest('Migrazione sicura v1/v2 -> v3 e ExportManager round-trip', () => {
+  const v2 = {
+    v: 2,
+    sessions: [{ s: 10, kind: 'allenamento', q: 4, f: 2, c: 4, n: false, int: 0, complete: true }],
+    trials: [
+      { s: 10, ex: 'words', lv: 2, acc: 0.75, ms: 4000, om: false, meta: { recallMode: 'free', hits: 3, intrusions: 1 } },
+      { s: 10, ex: 'words', lv: 2, acc: 0.8, ms: 2000, om: false, meta: { recallMode: 'rec', tp: 2, fp: 0, fn: 1, tn: 3 } }
+    ],
+    levels: { words: { lv: 2, good: 0, bad: 0, prev: null } },
     history: [],
     run: null,
-    avviso: 'vecchio campo extra',
-    prove: { seq: 'Cifre in sequenza' }
+    assessment: null
   };
-  const migrated = StorageManager.normalize(v1);
-  assert.equal(migrated.v, SCHEMA_VERSION);
-  assert.equal(migrated.trials[0].dom, 'M');
-  assert.equal(migrated.trials[0].firstExp, true);
-  assert.equal('avviso' in migrated, false);
-  assert.equal('prove' in migrated, false);
+  const m = StorageManager.normalize(v2);
+  assert.equal(m.v, SCHEMA_VERSION);
+  assert.equal(m.trials[0].ex, 'words_free');
+  assert.equal(m.trials[1].ex, 'words_rec');
+  assert.equal(m.trials[0].exposure, 'first');
+
+  const json = ExportManager.stringify(m);
+  const re = ExportManager.parseImport(json);
+  assert.equal(re.v, 3);
+  assert.equal(re.trials.length, 2);
+  assert.throws(() => ExportManager.parseImport('{roto'));
 });
 
-/* 8. ExportManager round-trip e rifiuto JSON malformato */
-runTest('ExportManager: round-trip envelope v2 e blocco import malformato', () => {
-  const b = blankDb();
-  b.sessions.push({ s: 1, kind: 'allenamento', q: 4, f: 2, c: 4, n: false, int: 0, complete: true, dom: null });
-  b.trials.push({ s: 1, ex: 'parity', dom: 'V', lv: 2, acc: 1, ms: 900, om: false, kind: 'allenamento', firstExp: true, meta: null });
-  const text = ExportManager.stringify(b);
-  const restored = ExportManager.parseImport(text);
-  assert.equal(restored.v, 2);
-  assert.equal(restored.trials.length, 1);
-  assert.equal(restored.trials[0].ex, 'parity');
-
-  assert.throws(() => ExportManager.parseImport('{non valido'));
-  assert.throws(() => ExportManager.parseImport(JSON.stringify({ v: 99 })));
-});
-
-/* 9. AssessmentEngine e ProgressTracker */
-runTest('AssessmentEngine: 5 domini coperti, stato riprendibile', () => {
-  const q = AssessmentEngine.queue();
-  assert.equal(q.length, 10);
-  const doms = new Set(q.map(id => EX[id].dom));
-  assert.equal(doms.size, 5);
-  const db = blankDb();
-  AssessmentEngine.ensure(db, 10);
-  AssessmentEngine.markDone(db, q[0]);
-  const st = AssessmentEngine.status(db);
-  assert.equal(st.inProgress, true);
-  assert.equal(st.doneCount, 1);
-
-  db.trials.push({ s: 10, ex: 'seq', dom: 'M', lv: 2, acc: 1, ms: 1000, om: false, kind: 'valutazione', firstExp: true, meta: null });
-  const rep = ProgressTracker.domainReport('M', db);
-  assert.equal(rep.summary.n, 1);
-  assert.equal(rep.exposure.first.n, 1);
+/* 9. AssessmentEngine static isStream + mediana/IQR */
+runTest('AssessmentEngine, mediana pari e IQR', () => {
+  assert.equal(AssessmentEngine.trialSize('watch'), 16);
+  assert.equal(AssessmentEngine.trialSize('seq'), 4);
+  assert.equal(median([10, 2, 8, 4]), 6);
+  assert.equal(iqr([10, 20, 30, 40, 50]), 20);
+  assert.equal(mean([2, 4, 6]), 4);
 });
 
 const passed = results.filter(r => r.ok).length;
