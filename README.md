@@ -1,24 +1,16 @@
-# MINDSTEP 0.3.0
+# MINDSTEP 0.4.0
 
 Applicazione personale offline-first per conoscere, allenare e monitorare le proprie prestazioni cognitive su desktop e smartphone Android.
 
-> **Avviso scientifico:** MINDSTEP produce esclusivamente **indicatori sperimentali interni**. Non misura il QI, non fornisce percentili normativi o diagnosi cliniche e non sostituisce una valutazione neuropsicologica professionale né la riabilitazione clinica.
+> **Avviso scientifico:** MINDSTEP produce esclusivamente **indicatori sperimentali interni**. Non misura il QI, non fornisce percentili normativi o diagnosi cliniche e non sostituisce una valutazione neuropsicologica professionale. Eventuali valutazioni esterne inserite nel **Profilo cognitivo iniziale** (es. WAIS-IV) restano strettamente separate e non vengono convertite in punteggi o livelli MINDSTEP.
 
 ## Stato delle versioni
 
 - **Branch `main`:** prototipo originale **MINDSTEP 0.1.0** (`6e24ee6777483a66581a76f6e85323a72927d87c`), inalterato.
 - **Branch `feature/mindstep-0.2-methodology`:** **MINDSTEP 0.2.0** (`8c8583e495059955768e399246e282cb81b78ade`), inalterato.
-- **Branch `feature/mindstep-0.3-functional-corrections`:** **MINDSTEP 0.3.0** — correzione completa dei difetti P0/P1 individuati nell'audit 0.2.0.
-- **Backup verificabili:** `backups/index-0.1.0.html` e `backups/index-0.2.0.html`.
-
-## Struttura
-
-- `index.html` — Applicazione autonoma a file singolo (HTML + CSS + JS inline, zero dipendenze esterne, schema dati `v3`).
-- `tests/run_tests.mjs` — Suite automatica Node.js (115.000 istanze generate + test specifici P0/P1).
-- `MINDSTEP_METHODOLOGY.md` — Classificazione A/B/C, formule e limiti metodologici 0.3.0.
-- `MINDSTEP_0.3_CHANGELOG.md` — Tutte le correzioni rispetto a 0.2.0.
-- `MINDSTEP_TEST_REPORT.md` — Risultati dei test automatici e browser.
-- `MINDSTEP_KNOWN_LIMITATIONS.md` — Limiti residui e aspetti ancora aperti.
+- **Branch `feature/mindstep-0.3-functional-corrections`:** **MINDSTEP 0.3.0** (`5ec5576a6f4addde1f4c55d198c64df5a9f62287`), inalterato.
+- **Branch `feature/mindstep-0.4-cognitive-profile`:** **MINDSTEP 0.4.0** — correzioni P0/P1 dell'audit 0.3.0 + **Profilo cognitivo iniziale** con avvio diretto senza test iniziale obbligatorio.
+- **Backup verificabili:** `backups/index-0.1.0.html`, `backups/index-0.2.0.html`, `backups/index-0.3.0.html`.
 
 ## Avvio e test
 
@@ -33,6 +25,7 @@ Poi aprire `http://localhost:8000/index.html` (desktop o Android sulla stessa re
 node tests/run_tests.mjs
 ```
 
-## Dati e migrazione
+## Dati, privacy e migrazione
 
-I dati restano esclusivamente sul dispositivo in `localStorage` (chiave `mindstep03`). All'avvio, se `mindstep03` è assente, MINDSTEP migra in modo **non distruttivo** da `mindstep02` o `mindstep01` senza cancellare le chiavi precedenti.
+- Tutti i dati restano esclusivamente sul dispositivo (`localStorage`, chiave `mindstep04`), senza invio a server né telemetria.
+- All'avvio, MINDSTEP esegue un backup preventivo automatico (`mindstep_pre_v4_backup_*`) e migra in modo non distruttivo da `mindstep03`, `mindstep02` o `mindstep01`, conservando i dati storici e segnalando quelli non equivalenti metodologicamente.

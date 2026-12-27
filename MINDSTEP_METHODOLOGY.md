@@ -1,55 +1,39 @@
-# MINDSTEP 0.3.0 — Metodologia e trasparenza scientifica
+# MINDSTEP 0.4.0 — Metodologia, normalizzazione e profilo cognitivo iniziale
 
 ## 1. Classificazione A / B / C
 
-- **A — Misura realmente validata:** **nessuna** in MINDSTEP 0.3.0.
-- **B — Principio derivato dalla letteratura cognitiva:** paradigmi semplificati (span seriale, riordino numerico, richiamo libero con penalità intrusioni, riconoscimento 50/50 con sensibilità/specificità, ricerca visiva, vigilanza bilanciata con ISI neutra, Go/No-Go, task switching con switch cost, digit-symbol con legenda costante).
-- **C — Misura sperimentale proprietaria:** soglie adattive, pianificazione procedurale, ottimizzazione con vincoli e prove pratiche (`T`) senza validazione indipendente.
+- **A — Misura validata:** nessuna prodotta dagli esercizi MINDSTEP. Eventuali valutazioni cliniche esterne (es. WAIS-IV) inserite dall'utente appartengono esclusivamente allo strumento originale e non vengono mai convertite in punteggi MINDSTEP.
+- **B — Principio derivato dalla letteratura:** paradigmi semplificati (span seriale, riordino, richiamo libero con normalizzazione italiana, riconoscimento bilanciato 50/50, ricerca visiva, vigilanza e Go/No-Go su sensibilità/specificità, task switching bilanciato con switch cost su sole risposte corrette, digit-symbol costante).
+- **C — Misura sperimentale proprietaria:** soglie adattive, pianificazione procedurale, ottimizzazione con vincoli e prove pratiche.
 
-Non vengono citati riferimenti bibliografici, coefficienti di validità o soglie cliniche non verificati. MINDSTEP non misura il QI, non formula diagnosi e non sostituisce una valutazione neuropsicologica.
+## 2. Regole di normalizzazione linguistica italiana (`words_free`)
 
-## 2. Principali formule e criteri di valutazione (v0.3)
+1. Normalizzazione Unicode `NFC` → minuscolo → rimozione spazi ai margini.
+2. Tokenizzazione su spazi e punteggiatura (`/[\s,;:.!?/\\|()[\]{}"'«»–—-]+/u`).
+3. Rimozione caratteri non alfanumerici residui e normalizzazione diacritici italiani (`à→a, è/é→e, ì/í→i, ò/ó→o, ù/ú→u`) via `NFD`.
+4. Il vocabolario di 120 sostantivi (`WORDS`, incluso `"caffè"`) è verificato automaticamente privo di collisioni dopo normalizzazione.
+5. Duplicati target e duplicati intrusione sono conteggiati separatamente senza attribuire punti multipli.
 
-### `words_free` (richiamo libero con interferenza)
-- Vocabolario: 120 sostantivi comuni italiani.
-- Compito intermedio: calcolo aritmetico interattivo registrato separatamente (`secAcc`, `secMs`, `secOm`).
-- Punteggio: `acc = hits / max(targetCount, hits + intrusions)`.
-  - Richiamo esatto (0 intrusioni): `100%`.
-  - Aggiunta di parole casuali / dump lessicale: penalizzata proporzionalmente.
-  - Risposta vuota: registrata come omissione (`outcome: 'om'`).
-  - Ripetizioni (`duplicates`) e ordine relativo (`orderAcc`) salvati separatamente.
+## 3. Metriche Go/No-Go e Vigilanza (`watch`, `stop`)
 
-### `words_rec` (riconoscimento bilanciato 50/50)
-- Esattamente `N` parole target e `N` distrattori nuovi.
-- `sensibilità = TP / (TP + FN)`
-- `specificità = TN / (TN + FP)`
-- `accuratezza bilanciata = 0,5 × (sensibilità + specificità)` (nessuna selezione = `50%`, tutte = `50%`).
+- Registrazione esplicita di `Hit`, `Miss`, `False Alarm`, `Correct Rejection`.
+- Calcolo separato di:
+  - Sensibilità (`hitRate = Hit / (Hit + Miss)`)
+  - Specificità (`crRate = CR / (CR + FA)`)
+  - `missRate`, `faRate`
+  - Accuratezza bilanciata (`0,5 × (hitRate + crRate)`)
+  - Discriminazione (`hitRate − faRate`)
+- Strategie sistematicamente passive (`hitRate < 0,50`) o impulsive (`crRate < 0,50`) producono riduzione di livello in `AdaptiveDifficultyEngine` e non possono mai ottenere esito positivo.
 
-### `watch` e `stop` (Go/No-Go e vigilanza)
-- Sequenza pianificata `buildStreamSchedule(20, 6)`: 6 bersagli (30%) garantiti, max 2 consecutivi.
-- Pausa neutra (fissazione `+`) reale di `380 ms` tra gli stimoli.
-- Esiti distinti: `hit`, `miss` (omissione), `fa` (falso allarme / commissione), `cr` (corretta astensione).
-- `medianMs` e `iqrMs` calcolati **solo** sulle risposte attive (`hit`/`fa` o prove non-stream non omesse); i timeout `cr` hanno `ms = null`.
+## 4. Separazione velocità / accuratezza e `switchCost`
 
-### `switch` (task switching)
-- Pulsanti fissi `Sinistra` / `Destra` senza shuffle.
-- Tracciamento `isSwitch` (`true` cambio regola, `false` mantenimento).
-- `switchCostMs = median RT (switch) − median RT (repeat)` calcolato solo su risposte attive.
+- `correctActiveTimes()` include esclusivamente risposte corrette attive (`outcome === 'hit' || outcome === 'ok'`).
+- `errorActiveTimes()` conserva separatamente i tempi degli errori (`fa`, `err`) a scopo diagnostico (`errorMedianMs`), senza contaminare `medianMs`, `iqrMs` né `switchCostMs`.
+- `buildSwitchSchedule(16)` garantisce 1 warm-up + 15 prove bilanciate (`7–8` switch / `7–8` repeat, max 3 consecutive, regole bilanciate).
+- `switchCostMs` è dichiarato non disponibile se i campioni corretti sono `< 4` per condizione.
 
-### Statistiche e affidabilità
-- Finestra unica condivisa tra **Panoramica** e **Progressi** (`StatisticsEngine.domainTrials()`).
-- Nessun indice composito sintetico con pesi arbitrari.
-- Soglie di affidabilità (Cat. C, sperimentali):
-  - `insufficiente`: `n < 8`
-  - `preliminare`: `8 ≤ n < 20` (o sessioni/esercizi insufficienti)
-  - `bassa`: `n ≥ 20`, ≥2 esercizi, ≥2 sessioni
-  - `moderata`: `n ≥ 40`, ≥2 esercizi, ≥3 sessioni
+## 5. Profilo cognitivo iniziale e mappatura descrittiva
 
-### Difficoltà adattiva
-- Tutti gli esercizi di allenamento hanno `size >= MIN_BLOCK (4)`.
-- Nessun avanzamento su blocchi incompleti; risposte lente ma accurate non vengono penalizzate.
-
-## 3. Conclusioni legittime e non legittime
-
-- **Legittime:** andamento interno della prestazione su un esercizio specifico, a parità di livello e su stesso dispositivo; confronto tra prima sessione, nuove varianti e ripetizioni.
-- **Non legittime:** inferire QI, capacità cognitive globali, miglioramento quotidiano automatico o diagnosi cliniche.
+- **A. Profilo storico esterno:** conserva dati originali (strumento, versione, data, età, fonte, punteggio, scala, percentile, IC, note, non disponibile) e segnala eventuali incongruenze per verifica manuale **senza mai modificarle**.
+- **B. Profilo operativo MINDSTEP:** baseline progressiva costruita dagli esercizi (`non_misurato` → `in_costruzione` → `preliminare` → `operativa`).
+- **Mappatura descrittiva WAIS-IV (`AssessmentMapping`):** chiarisce pertinenza e limiti (es. Attenzione non è un singolo indice WAIS-IV; Funzioni esecutive non derivano dal QIT; nessuna conversione numerica; nessun nuovo QI).
