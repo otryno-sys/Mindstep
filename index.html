@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MINDSTEP 0.4.1</title>
+<title>MINDSTEP 0.4.2</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b6e69'/%3E%3Cpath d='M16 44V20l16 14 16-14v24' fill='none' stroke='%23ffffff' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
 :root{
@@ -59,10 +59,15 @@ input[type="file"]{max-width:100%;width:100%}
 .oddgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(52px,1fr));gap:6px;margin:12px 0}
 .oddgrid button{font-size:1.35rem;padding:8px 0;min-height:48px}
 .tablewrap{width:100%;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+.tablewrap:focus-visible{outline:2px solid var(--acc);outline-offset:2px;border-radius:4px}
 table{width:100%;border-collapse:collapse;font-size:.84rem;margin:8px 0;table-layout:auto}
 td,th{border-bottom:1px solid var(--line);padding:6px 6px;text-align:left;vertical-align:top}
 td{overflow-wrap:break-word;word-break:normal}
 th{color:var(--mut);font-weight:600;white-space:nowrap;word-break:normal;overflow-wrap:normal}
+@media(max-width:420px){
+  table.tcompact{font-size:.78rem}
+  table.tcompact td,table.tcompact th{padding:5px 4px}
+}
 .badge{display:inline-block;font-size:.75rem;padding:2px 7px;border-radius:99px;background:var(--acc-soft);color:var(--ink);font-weight:600}
 svg{width:100%;height:auto;background:var(--card);border:1px solid var(--line);border-radius:6px;display:block;margin:6px 0}
 .optgrid{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
@@ -78,7 +83,7 @@ svg{width:100%;height:auto;background:var(--card);border:1px solid var(--line);b
 </head>
 <body>
 <header>
-  <h1>MINDSTEP <span class="ver">0.4.1</span></h1>
+  <h1>MINDSTEP <span class="ver">0.4.2</span></h1>
   <small>Conoscere, allenare e monitorare le proprie prestazioni cognitive. Indicatori sperimentali interni, non clinici.</small>
 </header>
 <nav id="nav" aria-label="Navigazione principale"></nav>
@@ -94,7 +99,7 @@ svg{width:100%;height:auto;background:var(--card);border:1px solid var(--line);b
 const SCHEMA_VERSION = 4;
 const STORAGE_KEY = 'mindstep04';
 const LEGACY_KEYS = ['mindstep03', 'mindstep02', 'mindstep01'];
-const EX_VERSION = '0.4.1';
+const EX_VERSION = '0.4.2';
 
 const DOMAINS = {
   M: 'Memoria',
@@ -173,18 +178,24 @@ const isNum = x => typeof x === 'number' && Number.isFinite(x);
 const isInt = x => Number.isInteger(x);
 const escHtml = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
-/* Normalizzazione linguistica italiana per words_free (P2-2):
+/* Normalizzazione linguistica italiana (P2-5):
  * 1. Unicode NFC -> lowercase -> trim
- * 2. Uniforma apostrofi curvi/dritti (’ ‘ -> ') e separa elisioni italiane in modo coerente
- * 3. Preserva i diacritici italiani (papa != papà, pero != però)
- * 4. Alias espliciti non ambigui per digitazione senza accento di voci del vocabolario (es. caffe -> caffè) */
+ * 2. Uniforma apostrofi dritti e tipografici (’ ‘ ` ´ -> ') mantenendoli interni al token per elisioni coerenti
+ * 3. Preserva diacritici italiani (papa != papà, pero != però) e parole valide di 1 lettera (e, è, a, o)
+ * 4. Alias espliciti non ambigui per digitazione senza accento di voci del vocabolario (es. caffe -> caffè)
+ * 5. Gestione degli articoli/preposizioni elisi (l', un', d', dell', all', dall', nell', sull', quest', quell')
+ *    applicata SOLO al confronto lessicale in scoreWordsFree, senza alterare il dato originale dell'utente. */
 const ITALIAN_UNACCENTED_ALIASES = { caffe: 'caffè' };
+const ITALIAN_ELISION_RE = /^(?:l|un|d|dell|all|dall|nell|sull|quest|quell)'([\p{L}\p{N}]+)$/u;
+
 const normalizeItalianWord = word => {
   const cleaned = String(word ?? '')
     .normalize('NFC')
+    .replace(/[’‘`´]/g, "'")
     .toLowerCase()
     .trim()
-    .replace(/[^\p{L}\p{N}]+/gu, '');
+    .replace(/^'+|'+$/g, '')
+    .replace(/[^\p{L}\p{N}']+/gu, '');
   return ITALIAN_UNACCENTED_ALIASES[cleaned] || cleaned;
 };
 
@@ -192,9 +203,16 @@ const normTokens = s => String(s ?? '')
   .normalize('NFC')
   .replace(/[’‘`´]/g, "'")
   .trim()
-  .split(/[\s,;:.!?/\\|()[\]{}"'«»–—-]+/u)
+  .split(/[\s,;:.!?/\\|()[\]{}"«»–—-]+/u)
   .map(normalizeItalianWord)
   .filter(Boolean);
+
+const stripItalianElision = token => {
+  const m = ITALIAN_ELISION_RE.exec(token);
+  if (!m) return token;
+  const base = m[1];
+  return ITALIAN_UNACCENTED_ALIASES[base] || base;
+};
 
 const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
 const median = a => {
@@ -468,7 +486,7 @@ const ExternalAssessmentManager = {
     }
     return { entries: validated, warnings: allWarnings };
   },
-  /* P1-4: Importazione protetta con conferma esplicita prima di sovrascrivere ID esistenti */
+  /* P1-4 & P2-2: Importazione atomica con blocco duplicati interni al batch e conferma su conflitti DB */
   importEntries(dbObj, entries, confirmOverwriteFn = () => false) {
     if (!Array.isArray(entries) || !entries.length) {
       throw new Error('Nessuna valutazione esterna da importare.');
@@ -478,6 +496,19 @@ const ExternalAssessmentManager = {
       if (!r.ok) throw new Error(r.error);
       return r.value;
     });
+    // P2-2: Controllo duplicati interni al batch PRIMA di modificare qualsiasi dato
+    const batchSeen = new Set();
+    const duplicateIds = [];
+    for (const e of validated) {
+      if (batchSeen.has(e.id)) {
+        if (!duplicateIds.includes(e.id)) duplicateIds.push(e.id);
+      } else {
+        batchSeen.add(e.id);
+      }
+    }
+    if (duplicateIds.length) {
+      throw new Error(`Importazione bloccata: ID duplicati nel file (${duplicateIds.join(', ')}). Nessun dato è stato salvato.`);
+    }
     const existingIds = new Set((dbObj.externalAssessments || []).map(x => x.id));
     const conflicts = validated.filter(e => existingIds.has(e.id));
     if (conflicts.length && !confirmOverwriteFn(conflicts)) {
@@ -995,7 +1026,11 @@ const scoreWordsFree = (targets, response) => {
   const seen = new Set();
   const uniqueTokens = [];
   let duplicates = 0, intrusionDuplicates = 0;
-  for (const tok of rawTokens) {
+  for (const rawTok of rawTokens) {
+    // P2-5: se il token ha un articolo/preposizione eliso (es. l'albero -> albero) e la base è un target,
+    // viene confrontato sulla parola base senza creare un'intrusione artificiale "l".
+    const stripped = stripItalianElision(rawTok);
+    const tok = targetNorm.includes(rawTok) ? rawTok : (targetNorm.includes(stripped) ? stripped : rawTok);
     if (seen.has(tok)) {
       duplicates++;
       if (!targetNorm.includes(tok)) intrusionDuplicates++;
@@ -1442,16 +1477,28 @@ const StatisticsEngine = {
     return Boolean(t && (t.validForAdaptation === false || (t.meta && t.meta.secOm === true)));
   },
 
+  /* P2-1: Validazione rigorosa di acc al confine API (solo numero finito in [0, 1], zero clamp silenziosi) */
+  isValidAcc(x) {
+    return typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= 1;
+  },
+
   summarize(trials) {
-    const legacyCount = trials.filter(t => t.legacyIncompatible).length;
-    const secOmittedCount = trials.filter(t => !t.legacyIncompatible && this.isIncompleteSecondary(t)).length;
-    const current = trials.filter(t => !t.legacyIncompatible && !this.isIncompleteSecondary(t));
+    const legacyCount = trials.filter(t => t && t.legacyIncompatible).length;
+    const secOmittedCount = trials.filter(t => t && !t.legacyIncompatible && this.isIncompleteSecondary(t)).length;
+    const eligible = trials.filter(t => t && !t.legacyIncompatible && !this.isIncompleteSecondary(t));
+    const invalidAccCount = eligible.filter(t => !this.isValidAcc(t.acc)).length;
+    const current = eligible.filter(t => this.isValidAcc(t.acc));
     const n = current.length;
+    const emptyMetricsByType = {
+      stream: { n: 0, acc: null, pct: null, metricType: 'balanced_accuracy', insufficient: true },
+      nonStream: { n: 0, acc: null, pct: null, metricType: 'accuracy', insufficient: true }
+    };
     if (!n) {
       return {
-        n: 0, legacyCount, secOmittedCount, sessionsCount: 0, exercisesCount: 0,
-        acc: null, accuracyPct: null, omRate: null,
-        errors: 0, omissions: 0,
+        n: 0, legacyCount, secOmittedCount, invalidAccCount, sessionsCount: 0, exercisesCount: 0,
+        acc: null, accuracyPct: null, metricType: null, heterogeneous: false, aggregationNote: null,
+        metricsByType: emptyMetricsByType, byExercise: [],
+        omRate: null, errors: 0, omissions: 0,
         hits: 0, misses: 0, falseAlarms: 0, correctRejections: 0,
         stream: this.streamMetrics([]),
         medianMs: null, iqrMs: null, errorMedianMs: null,
@@ -1466,20 +1513,70 @@ const StatisticsEngine = {
     const nonStream = current.filter(t => !isStreamOutcome(t));
     const stream = this.streamMetrics(streamTrials);
 
-    /* P1-1: Combinazione ponderata per numerosità senza doppi conteggi:
-     * - prove stream contribuiscono con stream.balancedAcc (se entrambe le classi presenti)
-     * - prove non-stream contribuiscono con la propria media t.acc */
-    const streamAcc = stream.n
-      ? (stream.balancedAcc !== null ? stream.balancedAcc : mean(streamTrials.map(t => t.acc)))
-      : null;
-    const nonStreamAcc = nonStream.length ? mean(nonStream.map(t => t.acc)) : null;
-    let acc;
-    if (streamAcc !== null && nonStreamAcc !== null) {
-      acc = (streamAcc * stream.n + nonStreamAcc * nonStream.length) / (stream.n + nonStream.length);
-    } else if (streamAcc !== null) {
-      acc = streamAcc;
+    /* P2-1: Breakdown esplicito per singolo esercizio (nessuna fusione opaca tra scale diverse) */
+    const exGroups = new Map();
+    for (const t of trials.filter(x => x && !x.legacyIncompatible)) {
+      if (!exGroups.has(t.ex)) exGroups.set(t.ex, []);
+      exGroups.get(t.ex).push(t);
+    }
+    const byExercise = [...exGroups.entries()].map(([exId, allEx]) => {
+      const validEx = allEx.filter(t => !this.isIncompleteSecondary(t) && this.isValidAcc(t.acc));
+      const excludedCount = allEx.length - validEx.length;
+      const isStr = validEx.length > 0 && validEx.every(isStreamOutcome);
+      let exAcc = null, metricType = 'accuracy';
+      if (isStr) {
+        const sm = this.streamMetrics(validEx);
+        exAcc = sm.balancedAcc;
+        metricType = sm.balancedAcc !== null ? 'balanced_accuracy' : 'balanced_accuracy_incomplete';
+      } else if (validEx.length) {
+        exAcc = mean(validEx.map(t => t.acc));
+      }
+      return {
+        ex: exId,
+        name: (EX[exId] && EX[exId].name) || exId,
+        metricType,
+        n: validEx.length,
+        excludedCount,
+        acc: exAcc,
+        pct: exAcc !== null ? Math.round(exAcc * 100) : null,
+        insufficient: validEx.length < 4 || exAcc === null
+      };
+    });
+
+    const metricsByType = {
+      stream: {
+        n: stream.n,
+        acc: stream.balancedAcc,
+        pct: stream.balancedAcc !== null ? Math.round(stream.balancedAcc * 100) : null,
+        metricType: stream.balancedAcc !== null ? 'balanced_accuracy' : (stream.n ? 'balanced_accuracy_incomplete' : 'balanced_accuracy'),
+        insufficient: stream.n === 0 || stream.balancedAcc === null
+      },
+      nonStream: {
+        n: nonStream.length,
+        acc: nonStream.length ? mean(nonStream.map(t => t.acc)) : null,
+        pct: nonStream.length ? Math.round(mean(nonStream.map(t => t.acc)) * 100) : null,
+        metricType: 'accuracy',
+        insufficient: nonStream.length === 0
+      }
+    };
+
+    /* P2-1: Nessuna ponderazione inventata su domini eterogenei (stream + non-stream).
+     * Se il dominio è eterogeneo, acc e accuracyPct sono null con spiegazione esplicita. */
+    let acc = null, metricType = null, heterogeneous = false, aggregationNote = null;
+    if (stream.n > 0 && nonStream.length > 0) {
+      acc = null;
+      metricType = 'heterogeneous';
+      heterogeneous = true;
+      aggregationNote = 'Dominio eterogeneo (prove stream con balanced accuracy + prove non-stream con accuracy ordinaria): nessun punteggio unico aggregato.';
+    } else if (stream.n > 0) {
+      acc = stream.balancedAcc;
+      metricType = stream.balancedAcc !== null ? 'balanced_accuracy' : 'balanced_accuracy_incomplete';
+      if (acc === null) {
+        aggregationNote = 'Balanced accuracy non disponibile: manca una delle due classi (target o non-target).';
+      }
     } else {
-      acc = nonStreamAcc;
+      acc = metricsByType.nonStream.acc;
+      metricType = 'accuracy';
     }
 
     const omissions = current.filter(t => t.om).length;
@@ -1490,11 +1587,11 @@ const StatisticsEngine = {
     const iqrMs = cTimes.length >= 2 ? iqr(cTimes) : (cTimes.length === 1 ? 0 : null);
     const errorMedianMs = eTimes.length ? Math.round(median(eTimes)) : null;
 
-    const lvs = current.map(t => t.lv);
-    const avgLv = Number(mean(lvs).toFixed(2));
-    const minLv = Math.min(...lvs);
-    const maxLv = Math.max(...lvs);
-    const levelWarning = (maxLv - minLv) >= 2;
+    const lvs = current.map(t => t.lv).filter(isNum);
+    const avgLv = lvs.length ? Number(mean(lvs).toFixed(2)) : null;
+    const minLv = lvs.length ? Math.min(...lvs) : null;
+    const maxLv = lvs.length ? Math.max(...lvs) : null;
+    const levelWarning = (minLv !== null && maxLv !== null) ? (maxLv - minLv) >= 2 : false;
 
     let reliability = 'insufficiente';
     if (n >= this.MIN_TRIALS_DOMAIN && exercisesCount >= this.MIN_EXERCISES_DOMAIN && sessionsCount >= this.MIN_SESSIONS_DOMAIN) {
@@ -1504,8 +1601,11 @@ const StatisticsEngine = {
     }
 
     return {
-      n, legacyCount, secOmittedCount, sessionsCount, exercisesCount,
-      acc, accuracyPct: acc !== null ? Math.round(acc * 100) : null, omRate: omissions / n,
+      n, legacyCount, secOmittedCount, invalidAccCount, sessionsCount, exercisesCount,
+      acc, accuracyPct: acc !== null ? Math.round(acc * 100) : null,
+      metricType, heterogeneous, aggregationNote,
+      metricsByType, byExercise,
+      omRate: omissions / n,
       errors, omissions,
       hits: stream.hits, misses: stream.misses, falseAlarms: stream.falseAlarms, correctRejections: stream.correctRejections,
       stream,
@@ -1530,7 +1630,7 @@ const StatisticsEngine = {
 
   sessionBreakdown(trials, sessions) {
     const byId = new Map();
-    for (const t of trials.filter(x => !x.legacyIncompatible && !this.isIncompleteSecondary(x))) {
+    for (const t of trials.filter(x => x && !x.legacyIncompatible && !this.isIncompleteSecondary(x))) {
       if (!byId.has(t.s)) byId.set(t.s, []);
       byId.get(t.s).push(t);
     }
@@ -1542,7 +1642,7 @@ const StatisticsEngine = {
 
   /* P0-4 & P1-5: switchCost calcolato SOLO su risposte CORRETTE con soglia minima per condizione */
   switchMetrics(trials) {
-    const sw = trials.filter(t => !t.legacyIncompatible && t.ex === 'switch' && t.meta && typeof t.meta.isSwitch === 'boolean');
+    const sw = trials.filter(t => t && !t.legacyIncompatible && t.ex === 'switch' && t.meta && typeof t.meta.isSwitch === 'boolean');
     const changed = sw.filter(t => t.meta.isSwitch === true);
     const repeated = sw.filter(t => t.meta.isSwitch === false);
     const cTimes = this.correctActiveTimes(changed);
@@ -1550,8 +1650,8 @@ const StatisticsEngine = {
     const enough = cTimes.length >= this.MIN_SWITCH_PER_COND && rTimes.length >= this.MIN_SWITCH_PER_COND;
     const switchMedMs = cTimes.length ? Math.round(median(cTimes)) : null;
     const repeatMedMs = rTimes.length ? Math.round(median(rTimes)) : null;
-    const switchAcc = changed.length ? mean(changed.map(t => t.acc)) : null;
-    const repeatAcc = repeated.length ? mean(repeated.map(t => t.acc)) : null;
+    const switchAcc = changed.length ? mean(changed.filter(t => this.isValidAcc(t.acc)).map(t => t.acc)) : null;
+    const repeatAcc = repeated.length ? mean(repeated.filter(t => this.isValidAcc(t.acc)).map(t => t.acc)) : null;
     return {
       nSwitch: changed.length,
       nRepeat: repeated.length,
@@ -1561,20 +1661,26 @@ const StatisticsEngine = {
       switchMedMs,
       repeatMedMs,
       switchCostMs: enough ? switchMedMs - repeatMedMs : null,
-      switchCostAcc: (changed.length >= this.MIN_SWITCH_PER_COND && repeated.length >= this.MIN_SWITCH_PER_COND)
+      switchCostAcc: (changed.length >= this.MIN_SWITCH_PER_COND && repeated.length >= this.MIN_SWITCH_PER_COND && switchAcc !== null && repeatAcc !== null)
         ? Number((repeatAcc - switchAcc).toFixed(4)) : null
     };
   },
 
-  /* P1-3: Esclude prove con compito secondario omesso (secOm=true) dalle metriche di interferenza e da secMedianMs */
+  /* P1-3 & P2-3: Esclude secOm=true e valida secMs >= 0 (escludendo negativi/NaN con conteggio anomalie) */
   wordsMetrics(trials) {
-    const freeAll = trials.filter(t => !t.legacyIncompatible && t.ex === 'words_free' && t.meta);
-    const recAll = trials.filter(t => !t.legacyIncompatible && t.ex === 'words_rec' && t.meta);
-    const free = freeAll.filter(t => !this.isIncompleteSecondary(t));
-    const rec = recAll.filter(t => !this.isIncompleteSecondary(t));
+    const freeAll = trials.filter(t => t && !t.legacyIncompatible && t.ex === 'words_free' && t.meta);
+    const recAll = trials.filter(t => t && !t.legacyIncompatible && t.ex === 'words_rec' && t.meta);
+    const free = freeAll.filter(t => !this.isIncompleteSecondary(t) && this.isValidAcc(t.acc));
+    const rec = recAll.filter(t => !this.isIncompleteSecondary(t) && this.isValidAcc(t.acc));
     const orderVals = free.filter(t => isNum(t.meta.orderAcc)).map(t => t.meta.orderAcc);
     const secCompleted = [...freeAll, ...recAll].filter(t => t.meta && isNum(t.meta.secAcc) && t.meta.secOm !== true);
-    const secTimes = secCompleted.filter(t => isNum(t.meta.secMs)).map(t => t.meta.secMs);
+    const secTimes = [];
+    let secTimeExcluded = 0;
+    for (const t of secCompleted) {
+      const ms = t.meta.secMs;
+      if (isNum(ms) && ms >= 0) secTimes.push(ms);
+      else if (ms !== undefined) secTimeExcluded++;
+    }
     const secOmitted = [...freeAll, ...recAll].filter(t => this.isIncompleteSecondary(t)).length;
     return {
       freeCount: free.length,
@@ -1591,6 +1697,7 @@ const StatisticsEngine = {
       secCount: secCompleted.length,
       secAcc: secCompleted.length ? mean(secCompleted.map(t => t.meta.secAcc)) : null,
       secMedianMs: secTimes.length ? Math.round(median(secTimes)) : null,
+      secTimeExcluded,
       secOmitted
     };
   },
@@ -1771,7 +1878,7 @@ const ProgressTracker = {
 /* Esposizione moduli per test automatici Node.js */
 globalThis.MS = {
   SCHEMA_VERSION, DOMAINS, ALL_DOMAINS, EX, WORDS, TRANSFER_ERR_SCENARIOS,
-  createRng, normalizeItalianWord, normTokens,
+  createRng, normalizeItalianWord, normTokens, stripItalianElision,
   buildStreamSchedule, buildSwitchSchedule,
   AssessmentMapping, ExternalAssessmentManager, BaselineManager, CognitiveProfileManager,
   ExerciseEngine, StorageManager, AssessmentEngine, AdaptiveDifficultyEngine,
@@ -1807,20 +1914,37 @@ const computeExposure = (exId, sessionId, variant) => {
   return 'repeat';
 };
 
+/* P2-3: svgChart supporta valori null mantenendo posizioni X coerenti tra serie temporali */
 const svgChart = (title, values, max, unit = '', color = 'var(--acc)') => {
-  if (!values.length) return '';
+  const validCount = values.filter(isNum).length;
+  if (!validCount) return '';
   const safeMax = max > 0 ? max : 1;
-  const pts = values.map((v, i) => {
-    const x = values.length < 2 ? 150 : 14 + (i * 272) / (values.length - 1);
+  const totalSlots = values.length;
+  const segments = [];
+  let curSeg = [];
+  const circles = [];
+  let lastValid = null;
+  for (let i = 0; i < totalSlots; i++) {
+    const v = values[i];
+    if (!isNum(v)) {
+      if (curSeg.length) { segments.push(curSeg); curSeg = []; }
+      continue;
+    }
+    lastValid = v;
+    const x = totalSlots < 2 ? 150 : 14 + (i * 272) / (totalSlots - 1);
     const y = 68 - (clamp(v, 0, safeMax) / safeMax) * 56;
-    return [x.toFixed(1), y.toFixed(1)];
-  });
-  const last = values[values.length - 1];
-  return `<p>${escHtml(title)} <small>(ultimo: ${Number.isInteger(last) ? last : last.toFixed(2)}${escHtml(unit)}, su ${values.length} punti)</small></p>
+    const pt = [x.toFixed(1), y.toFixed(1)];
+    curSeg.push(pt);
+    circles.push(pt);
+  }
+  if (curSeg.length) segments.push(curSeg);
+  const lastText = Number.isInteger(lastValid) ? lastValid : lastValid.toFixed(2);
+  const slotInfo = validCount < totalSlots ? `${validCount} disponibili su ${totalSlots} sessioni` : `${validCount} punti`;
+  return `<p>${escHtml(title)} <small>(ultimo: ${lastText}${escHtml(unit)}, ${slotInfo})</small></p>
   <svg viewBox="0 0 300 80" role="img" aria-label="${escHtml(title)}">
     <line x1="14" y1="68" x2="286" y2="68" stroke="var(--line)" stroke-width="1"/>
-    <polyline fill="none" stroke="${color}" stroke-width="2.2" points="${pts.map(p => p.join(',')).join(' ')}"/>
-    ${pts.map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="3.2" fill="${color}"/>`).join('')}
+    ${segments.filter(seg => seg.length >= 2).map(seg => `<polyline fill="none" stroke="${color}" stroke-width="2.2" points="${seg.map(p => p.join(',')).join(' ')}"/>`).join('')}
+    ${circles.map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="3.2" fill="${color}"/>`).join('')}
   </svg>`;
 };
 
@@ -1962,11 +2086,14 @@ function showProfile(editId = null, mode = null) {
     <div class="box"><small><b>Limiti della mappatura descrittiva:</b> ${AssessmentMapping.domainContextNotes().join(' ')}</small></div>
 
     <h2>B. Profilo operativo MINDSTEP (baseline progressiva)</h2>
-    <div class="tablewrap"><table>
-      <tr><th>Dominio</th><th>Stato baseline</th><th>Acc.</th><th>Mediana</th></tr>
+    <div class="tablewrap" tabindex="0" role="region" aria-label="Profilo operativo MINDSTEP"><table class="tcompact">
+      <tr><th>Dominio</th><th>Stato</th><th>Acc.</th><th>Mediana</th></tr>
       ${Object.entries(DOMAINS).map(([k, name]) => {
         const op = snap.operationalProfile[k];
-        return `<tr><td>${escHtml(name)}</td><td><small>${escHtml(op.label)}</small></td><td>${op.stats.accuracyPct !== null ? op.stats.accuracyPct + '%' : '–'}</td><td>${fmtSec(op.stats.medianMs)}</td></tr>`;
+        const accLabel = op.stats.heterogeneous
+          ? '<small>Separato</small>'
+          : op.stats.accuracyPct !== null ? `${op.stats.accuracyPct}%` : '–';
+        return `<tr><td>${escHtml(name)}</td><td><small>${escHtml(op.label)}</small></td><td>${accLabel}</td><td>${fmtSec(op.stats.medianMs)}</td></tr>`;
       }).join('')}
     </table></div>`);
 
@@ -2338,9 +2465,17 @@ function home() {
     <h2>Domini MINDSTEP (baseline operativa progressiva)</h2>
     ${Object.entries(DOMAINS).map(([k, name]) => {
       const op = snap.operationalProfile[k], d = op.stats;
-      const summary = d.totalN === 0
-        ? `<small>${escHtml(op.label)}${d.legacyCount ? ` · (${d.legacyCount} prove storiche v0.1/v0.2 archiviate separatamente)` : ''}</small>`
-        : `<b>Acc: ${d.accuracyPct}%</b> · <small>Mediana corretta: ${fmtSec(d.medianMs)} · ${escHtml(op.label)}${d.legacyCount ? ` · +${d.legacyCount} storiche` : ''}</small>`;
+      let summary;
+      if (d.totalN === 0) {
+        summary = `<small>${escHtml(op.label)}${d.legacyCount ? ` · (${d.legacyCount} prove storiche v0.1/v0.2 archiviate separatamente)` : ''}</small>`;
+      } else if (d.heterogeneous) {
+        const nsTxt = d.metricsByType.nonStream.pct !== null ? `Acc: ${d.metricsByType.nonStream.pct}% (n=${d.metricsByType.nonStream.n})` : '';
+        const stTxt = d.metricsByType.stream.pct !== null ? `Bal.Acc: ${d.metricsByType.stream.pct}% (n=${d.metricsByType.stream.n})` : `Stream: incompleto (n=${d.metricsByType.stream.n})`;
+        summary = `<b>Metriche separate</b> (${[nsTxt, stTxt].filter(Boolean).join(' · ')}) · <small>Mediana corretta: ${fmtSec(d.medianMs)} · ${escHtml(op.label)}</small>`;
+      } else {
+        const accLabel = d.accuracyPct !== null ? `${d.metricType === 'balanced_accuracy' ? 'Bal.Acc' : 'Acc'}: ${d.accuracyPct}%` : 'Metrica incompleta';
+        summary = `<b>${accLabel}</b> · <small>Mediana corretta: ${fmtSec(d.medianMs)} · ${escHtml(op.label)}${d.legacyCount ? ` · +${d.legacyCount} storiche` : ''}</small>`;
+      }
       return `<div class="card" style="padding:10px"><button type="button" data-d="${k}">${escHtml(name)}</button><p style="margin:6px 0 0">${summary}</p></div>`;
     }).join('')}
     <h2>Ultime sessioni</h2>
@@ -2360,41 +2495,60 @@ function showProgress(banner = '') {
   clearTimers();
   activeAccountFn = null;
   let html = `${warnStorage()}${banner ? `<div class="box">${escHtml(banner)}</div>` : ''}<h2>Progressi (profilo operativo MINDSTEP)</h2>`;
-  const ctxSessions = (db.sessions || []).filter(s => isNum(s.q) || isNum(s.f) || isNum(s.c) || s.n === true);
+  const ctxSessions = [...(db.sessions || [])]
+    .filter(s => isNum(s.q) || isNum(s.f) || isNum(s.c) || s.n === true)
+    .sort((a, b) => a.s - b.s);
   if (!db.trials.length && !ctxSessions.length) return render(html + '<p class="mut">Ancora nessun dato operativo. Completa almeno una prova.</p>');
 
   for (const k of Object.keys(ALL_DOMAINS)) {
     const rep = ProgressTracker.domainReport(k, db);
-    if (!rep.summary.n && !rep.summary.legacyCount && !rep.summary.secOmittedCount) continue;
+    if (!rep.summary.n && !rep.summary.legacyCount && !rep.summary.secOmittedCount && !rep.summary.invalidAccCount) continue;
     const s = rep.summary;
     const accVals = rep.bySession.map(x => x.accuracyPct);
-    const timeVals = rep.bySession.filter(x => x.medianMs !== null).map(x => Number((x.medianMs / 1000).toFixed(2)));
-    const maxTime = timeVals.length ? Math.max(2, Math.ceil(Math.max(...timeVals) * 1.15)) : 5;
+    const timeVals = rep.bySession.map(x => x.medianMs !== null ? Number((x.medianMs / 1000).toFixed(2)) : null);
+    const validTimes = timeVals.filter(isNum);
+    const maxTime = validTimes.length ? Math.max(2, Math.ceil(Math.max(...validTimes) * 1.15)) : 5;
+    const accRowVal = s.heterogeneous
+      ? 'Non aggregata (metriche eterogenee — vedi breakdown)'
+      : s.accuracyPct !== null
+        ? `${s.accuracyPct}% (${s.metricType === 'balanced_accuracy' ? 'balanced accuracy' : 'accuracy'})`
+        : 'Non disponibile';
 
     html += `<section class="card">
       <h3>${escHtml(rep.title)} <span class="badge">n = ${s.n}</span></h3>
-      ${s.legacyCount ? `<div class="box warn"><small>${s.legacyCount} prove storiche (v0.1/v0.2) conservate ma escluse dalle medie v0.4 perché non equivalenti metodologicamente.</small></div>` : ''}
+      ${s.legacyCount ? `<div class="box warn"><small>${s.legacyCount} prove storiche (v0.1/v0.2) conservate ma escluse dalle medie correnti perché non equivalenti metodologicamente.</small></div>` : ''}
       ${s.secOmittedCount ? `<div class="box warn"><small>${s.secOmittedCount} prove con compito secondario omesso conservate nello storico ma escluse da baseline e statistiche di interferenza.</small></div>` : ''}
-      ${s.n === 0 ? '<p class="mut">Nessuna prova con metodologia v0.3/v0.4.</p>' : `
+      ${s.invalidAccCount ? `<div class="box warn"><small>${s.invalidAccCount} prove con valori di accuratezza non validi escluse dalle statistiche (dati grezzi conservati).</small></div>` : ''}
+      ${s.aggregationNote ? `<div class="box"><small>${escHtml(s.aggregationNote)}</small></div>` : ''}
+      ${s.n === 0 ? '<p class="mut">Nessuna prova operativa valida in questo dominio.</p>' : `
       ${rep.comparableWarning ? `<div class="box warn"><small>Livelli diversi (${s.minLv}–${s.maxLv}): non confrontare direttamente senza considerare la difficoltà.</small></div>` : ''}
-      ${svgChart('Accuratezza per sessione (%)', accVals, 100, '%')}
-      ${timeVals.length ? svgChart('Tempo mediano risposte corrette (s)', timeVals, maxTime, ' s', '#c88a1e') : ''}
-      <table>
+      ${!s.heterogeneous ? svgChart('Accuratezza per sessione (%)', accVals, 100, '%') : ''}
+      ${validTimes.length ? svgChart('Tempo mediano risposte corrette (s)', timeVals, maxTime, ' s', '#c88a1e') : ''}
+      <div class="tablewrap" tabindex="0" role="region" aria-label="Metriche ${escHtml(rep.title)}"><table>
         <tr><th>Metrica</th><th>Valore</th></tr>
         <tr><td>Sessioni / Esercizi</td><td>${s.sessionsCount} / ${s.exercisesCount}</td></tr>
-        <tr><td>Accuratezza media</td><td>${s.accuracyPct}%</td></tr>
+        <tr><td>Accuratezza</td><td>${escHtml(accRowVal)}</td></tr>
         <tr><td>Errori / Omissioni</td><td>${s.errors} / ${s.omissions}</td></tr>
         <tr><td>Tempo mediano corretto / IQR</td><td>${fmtSec(s.medianMs)} / ${fmtSec(s.iqrMs)}</td></tr>
         <tr><td>Tempo mediano errori (diagnostico)</td><td>${fmtSec(s.errorMedianMs)}</td></tr>
-        <tr><td>Difficoltà (media / range)</td><td>${s.avgLv} (${s.minLv}–${s.maxLv})</td></tr>
+        <tr><td>Difficoltà (media / range)</td><td>${s.avgLv ?? '–'} (${s.minLv ?? '–'}–${s.maxLv ?? '–'})</td></tr>
         <tr><td>Affidabilità stimata</td><td>${escHtml(s.reliability)}</td></tr>
-      </table>
+      </table></div>
+      ${s.byExercise.length ? `<div class="tablewrap" tabindex="0" role="region" aria-label="Breakdown per esercizio"><table class="tcompact">
+        <tr><th>Esercizio</th><th>Metrica</th><th>Esito</th><th>Valide</th></tr>
+        ${s.byExercise.map(ex => `<tr>
+          <td>${escHtml(ex.name)}</td>
+          <td><small>${ex.metricType === 'balanced_accuracy' ? 'Balanced acc.' : ex.metricType === 'balanced_accuracy_incomplete' ? 'Balanced (incompl.)' : 'Accuracy'}</small></td>
+          <td>${ex.pct !== null ? ex.pct + '%' : '–'}</td>
+          <td>${ex.n}${ex.excludedCount ? ` <small>(-${ex.excludedCount})</small>` : ''}</td>
+        </tr>`).join('')}
+      </table></div>` : ''}
       ${rep.extraStream && rep.extraStream.n ? `<p class="mut"><b>Go/No-Go & Vigilanza:</b> Hit ${rep.extraStream.hits} (${fmtPct(rep.extraStream.hitRate)}) · Miss ${rep.extraStream.misses} · FA ${rep.extraStream.falseAlarms} (${fmtPct(rep.extraStream.faRate)}) · CR ${rep.extraStream.correctRejections} (${fmtPct(rep.extraStream.crRate)}) · Acc. bilanciata ${fmtPct(rep.extraStream.balancedAcc)} · RT Hit ${fmtSec(rep.extraStream.hitMedianMs)}.</p>` : ''}
       <p class="mut">Prima sessione: ${fmtPct(rep.exposure.first.acc)} (n=${rep.exposure.first.n}) · Nuove varianti: ${fmtPct(rep.exposure.newVariant.acc)} (n=${rep.exposure.newVariant.n}) · Ripetute: ${fmtPct(rep.exposure.repeat.acc)} (n=${rep.exposure.repeat.n}).</p>`}`;
 
     if (rep.extraWords && (rep.extraWords.freeCount || rep.extraWords.recCount || rep.extraWords.secOmitted)) {
       const wm = rep.extraWords;
-      html += `<p class="mut"><b>Dettaglio memoria parole:</b> libero ${fmtPct(wm.freeAcc)} (n=${wm.freeCount}, intrusioni medie ${wm.avgIntrusions ?? '–'}, ordine ${fmtPct(wm.avgOrderAcc)}).<br>Riconoscimento ${fmtPct(wm.recBalAcc)} (n=${wm.recCount}, sensibilità ${fmtPct(wm.avgSens)}, specificità ${fmtPct(wm.avgSpec)}).<br>Calcolo intermedio completato: ${fmtPct(wm.secAcc)} (n=${wm.secCount}, mediana ${fmtSec(wm.secMedianMs)}; omessi esclusi: ${wm.secOmitted}).</p>`;
+      html += `<p class="mut"><b>Dettaglio memoria parole:</b> libero ${fmtPct(wm.freeAcc)} (n=${wm.freeCount}, intrusioni medie ${wm.avgIntrusions ?? '–'}, ordine ${fmtPct(wm.avgOrderAcc)}).<br>Riconoscimento ${fmtPct(wm.recBalAcc)} (n=${wm.recCount}, sensibilità ${fmtPct(wm.avgSens)}, specificità ${fmtPct(wm.avgSpec)}).<br>Calcolo intermedio completato: ${fmtPct(wm.secAcc)} (n=${wm.secCount}, mediana ${fmtSec(wm.secMedianMs)}${wm.secTimeExcluded ? `, tempi anomali esclusi: ${wm.secTimeExcluded}` : ''}; omessi esclusi: ${wm.secOmitted}).</p>`;
     }
     if (rep.extraSwitch && (rep.extraSwitch.nSwitch || rep.extraSwitch.nRepeat)) {
       const sw = rep.extraSwitch;
@@ -2403,26 +2557,27 @@ function showProgress(banner = '') {
     html += `</section>`;
   }
 
-  /* P1-2: Ripristino sezione Contesto soggettivo delle sessioni (q, f, c, n) */
+  /* P1-2 & P2-3: Contesto soggettivo ordinato cronologicamente per s.s con assi X allineati (null preservati) */
   if (ctxSessions.length) {
-    const sleepVals = ctxSessions.filter(s => isNum(s.q)).map(s => s.q);
-    const fatigueVals = ctxSessions.filter(s => isNum(s.f)).map(s => s.f);
-    const concVals = ctxSessions.filter(s => isNum(s.c)).map(s => s.c);
+    const sleepVals = ctxSessions.map(s => isNum(s.q) ? s.q : null);
+    const fatigueVals = ctxSessions.map(s => isNum(s.f) ? s.f : null);
+    const concVals = ctxSessions.map(s => isNum(s.c) ? s.c : null);
+    const confCount = ctxSessions.filter(s => s.n === true).length;
     html += `<section class="card">
       <h3>Contesto soggettivo delle sessioni</h3>
-      <p class="mut">Osservazioni personali raccolte prima delle sessioni (non costituiscono misure cliniche e non modificano i punteggi).</p>
+      <p class="mut">Osservazioni personali ordinate cronologicamente (non costituiscono misure cliniche e non modificano i punteggi). Confusione mentale segnalata in ${confCount} su ${ctxSessions.length} sessioni.</p>
       ${svgChart('Qualità del sonno (1–5)', sleepVals, 5)}
       ${svgChart('Stanchezza (1–5)', fatigueVals, 5)}
       ${svgChart('Concentrazione percepita (1–5)', concVals, 5)}
-      <div class="tablewrap"><table>
-        <tr><th>Data</th><th>Sessione</th><th>Sonno</th><th>Stanchezza</th><th>Concentrazione</th><th>Confusione</th></tr>
+      <div class="tablewrap" tabindex="0" role="region" aria-label="Cronologia contesto soggettivo"><table class="tcompact">
+        <tr><th>Data</th><th>Sessione</th><th>Sonno</th><th>Stanch.</th><th>Conc.</th><th>Conf.</th></tr>
         ${ctxSessions.slice(-10).reverse().map(s => `<tr>
           <td>${fmtDate(s.s)}</td>
           <td>${escHtml(s.kind)}</td>
           <td>${isNum(s.q) ? s.q : '–'}</td>
           <td>${isNum(s.f) ? s.f : '–'}</td>
           <td>${isNum(s.c) ? s.c : '–'}</td>
-          <td>${s.n ? 'Sì' : 'No'}</td>
+          <td>${s.n === true ? 'Sì' : s.n === false ? 'No' : '–'}</td>
         </tr>`).join('')}
       </table></div>
     </section>`;
@@ -2435,7 +2590,7 @@ function showMethod() {
   clearTimers();
   activeAccountFn = null;
   render(`${warnStorage()}
-    <h2>Metodo, classificazione e limiti (0.4.1)</h2>
+    <h2>Metodo, classificazione e limiti (0.4.2)</h2>
     <div class="box">
       <b>Classificazione A / B / C:</b>
       <ul>
@@ -2478,7 +2633,7 @@ function showData() {
     msgEl.innerHTML = '<div class="box">Backup v4 esportato (include profilo esterno e dati operativi separati).</div>';
   });
   on('[data-a=del]', () => {
-    if (confirm('Cancellare definitivamente tutti i dati di MINDSTEP 0.4.1 su questo dispositivo?')) {
+    if (confirm('Cancellare definitivamente tutti i dati di MINDSTEP 0.4.2 su questo dispositivo?')) {
       db = blankDb(); save(); home();
     }
   });

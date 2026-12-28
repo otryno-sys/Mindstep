@@ -1,4 +1,4 @@
-# MINDSTEP 0.4.0
+# MINDSTEP 0.4.2
 
 Applicazione personale offline-first per conoscere, allenare e monitorare le proprie prestazioni cognitive su desktop e smartphone Android.
 
@@ -9,8 +9,10 @@ Applicazione personale offline-first per conoscere, allenare e monitorare le pro
 - **Branch `main`:** prototipo originale **MINDSTEP 0.1.0** (`6e24ee6777483a66581a76f6e85323a72927d87c`), inalterato.
 - **Branch `feature/mindstep-0.2-methodology`:** **MINDSTEP 0.2.0** (`8c8583e495059955768e399246e282cb81b78ade`), inalterato.
 - **Branch `feature/mindstep-0.3-functional-corrections`:** **MINDSTEP 0.3.0** (`5ec5576a6f4addde1f4c55d198c64df5a9f62287`), inalterato.
-- **Branch `feature/mindstep-0.4-cognitive-profile`:** **MINDSTEP 0.4.0** — correzioni P0/P1 dell'audit 0.3.0 + **Profilo cognitivo iniziale** con avvio diretto senza test iniziale obbligatorio.
-- **Backup verificabili:** `backups/index-0.1.0.html`, `backups/index-0.2.0.html`, `backups/index-0.3.0.html`.
+- **Branch `feature/mindstep-0.4-cognitive-profile`:** **MINDSTEP 0.4.0** (`c56a3ae39bae5b643a3cbf4666adf26e0e9cc958`), inalterato.
+- **Branch `feature/mindstep-0.4.1-functional-corrections`:** **MINDSTEP 0.4.1** (`f0dbf46e53a8690ccccbb1d3eb544c6966ec85d1`), inalterato.
+- **Branch `feature/mindstep-0.4.2-methodological-integrity`:** **MINDSTEP 0.4.2** — integrità metodologica delle statistiche (nessuna aggregazione forzata su domini eterogenei, validazione `acc` senza clamp silenziosi), blocco atomico duplicati interni nei batch JSON, grafici contesto soggettivo allineati cronologicamente con gap `null` e filtro `secMs >= 0`, Tabella B responsive/accessibile da tastiera, gestione elisioni italiane in `words_free`.
+- **Backup verificabili:** `backups/index-0.1.0.html`, `backups/index-0.2.0.html`, `backups/index-0.3.0.html`, `backups/index-0.4.1.html`.
 
 ## Avvio e test
 

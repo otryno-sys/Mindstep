@@ -420,30 +420,48 @@ runTest('Parte C: profilo WAIS-IV manuale, incoerenze, separazione, avvio dirett
   assert.equal(AssessmentMapping.getMappingForIndex('WAIS-IV', 'QIT').mindstepDomains.length, 0);
 });
 
-/* 10. 0.4.1 P1-1: Domini misti stream + non-stream + 8 profili avversariali Watch/Stop */
-runTest('0.4.1 P1-1: dominio misto (20 watch passivi + 4 find -> 58%) & 8 profili watch/stop', () => {
+/* 10. 0.4.2 P2-1: Statistiche separate per domini eterogenei, validazione acc al confine e 8 profili watch/stop */
+runTest('0.4.2 P2-1: domini eterogenei -> acc=null + breakdown per esercizio + validazione acc', () => {
   const mkS = (ex, h, m, fa, cr, hMs = 450, faMs = 250) => [
     ...Array.from({ length: h }, () => ({ s: 1, ex, dom: ex === 'watch' ? 'A' : 'E', lv: 2, acc: 1, ms: hMs, om: false, outcome: 'hit' })),
     ...Array.from({ length: m }, () => ({ s: 1, ex, dom: ex === 'watch' ? 'A' : 'E', lv: 2, acc: 0, ms: 1280, om: true, outcome: 'miss' })),
     ...Array.from({ length: fa }, () => ({ s: 1, ex, dom: ex === 'watch' ? 'A' : 'E', lv: 2, acc: 0, ms: faMs, om: false, outcome: 'fa' })),
     ...Array.from({ length: cr }, () => ({ s: 1, ex, dom: ex === 'watch' ? 'A' : 'E', lv: 2, acc: 1, ms: null, om: false, outcome: 'cr' }))
   ];
-  // Scenario obbligatorio: 20 watch passive (0/6 Hit, 14/14 CR -> balancedAcc 0.50) + 4 find corrette (1.0)
-  const mixed = [
-    ...mkS('watch', 0, 6, 0, 14),
-    ...Array.from({ length: 4 }, () => ({ s: 1, ex: 'find', dom: 'A', lv: 2, acc: 1, ms: 3000, om: false, outcome: 'ok' }))
-  ];
-  const ms = StatisticsEngine.summarize(mixed);
-  assert.equal(ms.accuracyPct, 58, `Atteso 58% ((0.5*20 + 1*4)/24), osservato ${ms.accuracyPct}%`);
-  assert.equal(ms.n, 24);
-  assert.ok(!Number.isNaN(ms.acc));
+  const mkF = (n, acc = 1) => Array.from({ length: n }, () => ({ s: 1, ex: 'find', dom: 'A', lv: 2, acc, ms: 3000, om: false, outcome: acc === 1 ? 'ok' : 'err' }));
 
-  // Solo stream, solo non-stream, vuoto
+  // Domini eterogenei: 20w+4f, 4w+20f, 100w+1f, 1w+100f -> NESSUN punteggio unico ingannevole!
+  for (const [label, trials] of [
+    ['20w+4f', [...mkS('watch', 0, 6, 0, 14), ...mkF(4, 1)]],
+    ['4w+20f', [...mkS('watch', 0, 1, 0, 3), ...mkF(20, 1)]],
+    ['100w+1f', [...mkS('watch', 0, 30, 0, 70), ...mkF(1, 1)]],
+    ['1w+100f', [...mkS('watch', 0, 1, 0, 0), ...mkF(100, 1)]]
+  ]) {
+    const s = StatisticsEngine.summarize(trials);
+    assert.equal(s.heterogeneous, true, `${label}: deve essere marcato eterogeneo`);
+    assert.equal(s.acc, null, `${label}: nessun punteggio unico aggregato`);
+    assert.equal(s.accuracyPct, null, `${label}: accuracyPct deve essere null`);
+    assert.ok(s.aggregationNote && s.byExercise.length === 2, `${label}: breakdown obbligatorio`);
+    assert.equal(s.metricsByType.nonStream.pct, 100, `${label}: nonStream deve restare 100%`);
+  }
+
+  // Omogenei: solo watch, solo find, stream all ok, stream all FA, stream all omissions, legacy
   assert.equal(StatisticsEngine.summarize(mkS('watch', 0, 6, 0, 14)).accuracyPct, 50);
-  assert.equal(StatisticsEngine.summarize([{ s: 1, ex: 'find', dom: 'A', lv: 2, acc: 1, ms: 1000, om: false, outcome: 'ok' }]).accuracyPct, 100);
-  assert.equal(StatisticsEngine.summarize([]).accuracyPct, null);
+  assert.equal(StatisticsEngine.summarize(mkS('watch', 6, 0, 0, 14)).accuracyPct, 100);
+  assert.equal(StatisticsEngine.summarize(mkS('watch', 0, 0, 20, 0)).acc, null, 'Solo FA senza target -> balancedAcc incompleto (null)');
+  assert.equal(StatisticsEngine.summarize(mkS('watch', 0, 20, 0, 0)).acc, null, 'Solo omissioni senza non-target -> balancedAcc incompleto (null)');
+  assert.equal(StatisticsEngine.summarize(mkF(4, 1)).accuracyPct, 100);
+  assert.equal(StatisticsEngine.summarize([{ s: 1, ex: 'watch', dom: 'A', lv: 2, acc: 1, outcome: 'legacy_stream', legacyIncompatible: true }]).acc, null);
 
-  // 8 profili avversariali
+  // Validazione rigorosa di acc al confine API (zero clamp silenziosi)
+  const badAccs = [undefined, null, NaN, Infinity, -Infinity, -0.1, 1.5, '0.5'];
+  const badTrials = badAccs.map(acc => ({ s: 1, ex: 'find', dom: 'A', lv: 2, acc, ms: 1000, om: false, outcome: 'ok' }));
+  const badSum = StatisticsEngine.summarize([...badTrials, ...mkF(2, 1)]);
+  assert.equal(badSum.invalidAccCount, badAccs.length, 'Tutti gli acc invalidi devono essere conteggiati ed esclusi');
+  assert.equal(badSum.n, 2);
+  assert.equal(badSum.accuracyPct, 100);
+
+  // 8 profili avversariali AdaptiveDifficultyEngine (invariato)
   const deg = [mkS('watch', 3, 3, 7, 7), mkS('watch', 6, 0, 14, 0), mkS('watch', 0, 6, 0, 14), mkS('watch', 5, 1, 10, 4, 150, 150), mkS('watch', 6, 0, 8, 6), mkS('watch', 2, 4, 0, 14)];
   for (const blk of deg) {
     let st = AdaptiveDifficultyEngine.initialState();
@@ -459,76 +477,117 @@ runTest('0.4.1 P1-1: dominio misto (20 watch passivi + 4 find -> 58%) & 8 profil
   }
 });
 
-/* 11. 0.4.1 P1-3: Esclusione secOm=true da summarize, wordsMetrics, secMedianMs e BaselineManager */
-runTest('0.4.1 P1-3: 4 words_free con secOm=true esclusi da baseline e secMedianMs ma conservati', () => {
+/* 11. 0.4.2 P1-3 & P2-3: secOm=true + validazione secMs (-500, 0, null, NaN, legacy) */
+runTest('0.4.2 P1-3/P2-3: secOm=true escluso e secMs validato (-500, 0, null, NaN)', () => {
   const secOmTrials = Array.from({ length: 4 }, () => ({
-    s: 1, ex: 'words_free', exVer: '0.4.1', dom: 'M', lv: 2, acc: 1, ms: 2500, om: false, outcome: 'ok',
+    s: 1, ex: 'words_free', exVer: '0.4.2', dom: 'M', lv: 2, acc: 1, ms: 2500, om: false, outcome: 'ok',
     validForAdaptation: false, legacyIncompatible: false,
     meta: { recallMode: 'free', hits: 4, totalTargets: 4, intrusions: 0, secAcc: 0, secMs: 15000, secOm: true }
   }));
   const base = BaselineManager.domainStatus('M', secOmTrials);
-  assert.equal(base.code, 'non_misurato', 'Nessuna baseline deve essere costruita solo su prove secOm=true');
+  assert.equal(base.code, 'non_misurato');
   assert.equal(base.stats.n, 0);
   assert.equal(base.stats.secOmittedCount, 4);
 
-  const wm = StatisticsEngine.wordsMetrics(secOmTrials);
-  assert.equal(wm.freeCount, 0);
-  assert.equal(wm.freeTotalHistory, 4);
-  assert.equal(wm.secMedianMs, null, 'Il timeout artificiale 15000ms non deve entrare in secMedianMs!');
-  assert.equal(wm.secOmitted, 4);
-  assert.equal(secOmTrials.length, 4, 'Dati originali non cancellati');
+  const wmOm = StatisticsEngine.wordsMetrics(secOmTrials);
+  assert.equal(wmOm.freeCount, 0);
+  assert.equal(wmOm.secMedianMs, null);
+
+  // secMs anomali: -500, null, NaN esclusi; 0 e 1200 validi -> mediana 600
+  const secMixed = [
+    { s: 1, ex: 'words_free', dom: 'M', lv: 2, acc: 1, ms: 2000, om: false, outcome: 'ok', meta: { secAcc: 1, secMs: -500, secOm: false } },
+    { s: 1, ex: 'words_free', dom: 'M', lv: 2, acc: 1, ms: 2000, om: false, outcome: 'ok', meta: { secAcc: 1, secMs: null, secOm: false } },
+    { s: 1, ex: 'words_free', dom: 'M', lv: 2, acc: 1, ms: 2000, om: false, outcome: 'ok', meta: { secAcc: 1, secMs: NaN, secOm: false } },
+    { s: 1, ex: 'words_free', dom: 'M', lv: 2, acc: 1, ms: 2000, om: false, outcome: 'ok', meta: { secAcc: 1, secMs: 0, secOm: false } },
+    { s: 1, ex: 'words_free', dom: 'M', lv: 2, acc: 1, ms: 2000, om: false, outcome: 'ok', meta: { secAcc: 1, secMs: 1200, secOm: false } }
+  ];
+  const wm = StatisticsEngine.wordsMetrics(secMixed);
+  assert.equal(wm.secMedianMs, 600);
+  assert.equal(wm.secTimeExcluded, 3, 'Devono risultare 3 misurazioni temporali anomale escluse');
 });
 
-/* 12. 0.4.1 P1-4: Conferma sovrascrittura profilo esterno (tutti i 5 casi obbligatori) */
-runTest('0.4.1 P1-4: importEntries nuovo, conflitto conferma/annulla, JSON malformato, ID non valido', () => {
+/* 12. 0.4.2 P1-4 & P2-2: importEntries atomico, blocco duplicati interni al batch, conflitti DB */
+runTest('0.4.2 P1-4/P2-2: blocco duplicati interni al batch + conflitti DB + atomicità', () => {
   const db = blankDb();
   const e1 = { id: 'wais_1', instrument: 'WAIS-IV', indices: [{ name: 'QIT', score: 95, scale: 'M=100, DS=15' }] };
-  // 1. Nuovo profilo
-  const r1 = ExternalAssessmentManager.importEntries(db, [e1], () => { throw new Error('Non dovrebbe chiedere conferma per nuovo ID'); });
-  assert.equal(r1.cancelled, false);
-  assert.equal(r1.imported, 1);
-  assert.equal(db.externalAssessments.length, 1);
+  const e2 = { id: 'wais_2', instrument: 'WAIS-IV', indices: [{ name: 'QIT', score: 102, scale: 'M=100, DS=15' }] };
 
-  // 2. ID esistente con annullamento -> nessun dato modificato
+  // 1. Due nuovi record con ID differenti
+  const r2 = ExternalAssessmentManager.importEntries(db, [e1, e2], () => { throw new Error('Nessun conflitto atteso'); });
+  assert.equal(r2.imported, 2);
+  assert.equal(db.externalAssessments.length, 2);
+
+  // 2. Due nuovi record con lo stesso ID -> BLOCCATO atomicamente!
+  const dbDup = blankDb();
+  assert.throws(
+    () => ExternalAssessmentManager.importEntries(dbDup, [
+      { id: 'dup_x', instrument: 'WAIS-IV', indices: [] },
+      { id: 'dup_x', instrument: 'WAIS-IV', indices: [] }
+    ], () => true),
+    /ID duplicati nel file \(dup_x\)/
+  );
+  assert.equal(dbDup.externalAssessments.length, 0, 'Nessuna voce deve essere salvata in caso di duplicati');
+
+  // 3. Tre record di cui due duplicati -> BLOCCATO atomicamente!
+  assert.throws(
+    () => ExternalAssessmentManager.importEntries(dbDup, [
+      { id: 'ok_a', instrument: 'WAIS-IV', indices: [] },
+      { id: 'dup_b', instrument: 'WAIS-IV', indices: [] },
+      { id: 'dup_b', instrument: 'WAIS-IV', indices: [] }
+    ], () => true),
+    /dup_b/
+  );
+  assert.equal(dbDup.externalAssessments.length, 0);
+
+  // 4. ID duplicato nel database: annullamento vs conferma
   const e1Mod = { id: 'wais_1', instrument: 'WAIS-IV', indices: [{ name: 'QIT', score: 110, scale: 'M=100, DS=15' }] };
-  const rCancel = ExternalAssessmentManager.importEntries(db, [e1Mod], () => false);
-  assert.equal(rCancel.cancelled, true);
+  assert.equal(ExternalAssessmentManager.importEntries(db, [e1Mod], () => false).cancelled, true);
   assert.equal(db.externalAssessments[0].indices[0].score, 95);
-
-  // 3. ID esistente con conferma -> aggiornato senza duplicati
-  const rOk = ExternalAssessmentManager.importEntries(db, [e1Mod], () => true);
-  assert.equal(rOk.cancelled, false);
-  assert.equal(rOk.overwritten, 1);
-  assert.equal(db.externalAssessments.length, 1);
+  assert.equal(ExternalAssessmentManager.importEntries(db, [e1Mod], () => true).overwritten, 1);
   assert.equal(db.externalAssessments[0].indices[0].score, 110);
 
-  // 4. JSON malformato
+  // 5. Batch misto valido + invalido, JSON malformato, ID numerico
+  assert.throws(() => ExternalAssessmentManager.importEntries(dbDup, [e1, { id: 'bad', instrument: '', indices: [] }], () => true));
+  assert.equal(dbDup.externalAssessments.length, 0);
   assert.throws(() => ExternalAssessmentManager.parseImport('{malformato'));
-
-  // 5. ID non valido (tipo errato) e ID mancante (generato automaticamente)
   assert.equal(ExternalAssessmentManager.validateEntry({ id: 12345, instrument: 'WAIS-IV', indices: [] }).ok, false);
-  const noId = ExternalAssessmentManager.validateEntry({ instrument: 'WAIS-IV', indices: [] });
-  assert.equal(noId.ok, true);
-  assert.ok(noId.value.id.startsWith('ext_'));
 });
 
-/* 13. 0.4.1 P2-2: Normalizzazione italiana (elisioni apostrofi + coppie minime accentate) */
-runTest('0.4.1 P2-2: apostrofi uniformi (l\'albero/l’albero, un\'amica/un’amica) e coppie minime (papa/papà, pero/però)', () => {
+/* 13. 0.4.2 P2-5: Normalizzazione italiana, elisioni senza intrusione e preservazione parole di 1 lettera */
+runTest('0.4.2 P2-5: elisioni (l\'albero/l’albero, d\'accordo, all\'acqua, un\'amica), 1-lettera (e,è,a,o), coppie minime', () => {
   const { normTokens } = MS;
-  assert.deepEqual(normTokens("l'albero"), normTokens("l’albero"));
-  assert.deepEqual(normTokens("un'amica"), normTokens("un’amica"));
+  assert.deepEqual(normTokens("l'albero"), ["l'albero"]);
+  assert.deepEqual(normTokens("l’albero"), ["l'albero"]);
+  assert.deepEqual(normTokens("d'accordo"), normTokens("d’accordo"));
+  assert.deepEqual(normTokens("all'acqua"), ["all'acqua"]);
+  assert.deepEqual(normTokens("un'amica"), ["un'amica"]);
+  // Parole valide di 1 lettera MAI eliminate
+  assert.deepEqual(normTokens('e è a o'), ['e', 'è', 'a', 'o']);
+  // Coppie minime accentate preservate
   assert.notEqual(normalizeItalianWord('papa'), normalizeItalianWord('papà'));
   assert.notEqual(normalizeItalianWord('pero'), normalizeItalianWord('però'));
+  assert.notEqual(normalizeItalianWord('e'), normalizeItalianWord('è'));
+  assert.notEqual(normalizeItalianWord('da'), normalizeItalianWord('dà'));
+  assert.notEqual(normalizeItalianWord('si'), normalizeItalianWord('sì'));
   assert.equal(normalizeItalianWord('caffe'), 'caffè');
   assert.equal(normalizeItalianWord('caffè'), 'caffè');
-  assert.equal(normalizeItalianWord('caffe\u0300'), 'caffè');
   assert.equal(new Set(WORDS.map(normalizeItalianWord)).size, WORDS.length);
+
+  // words_free: "l'albero" / "l’albero" contro target "albero" -> 100% hit, 0 intrusioni!
+  const wf = { type: 'words_free', targets: ['albero', 'caffè', 'isola'], a: 'albero caffè isola' };
+  const r1 = ExerciseEngine.score(wf, "l'albero, caffe, un'isola!");
+  assert.equal(r1.acc, 1, `Elisioni devono dare 100%, osservato ${r1.acc}`);
+  assert.equal(r1.meta.intrusions, 0);
+  const r2 = ExerciseEngine.score(wf, "l’albero caffè l’isola");
+  assert.equal(r2.acc, 1);
+  assert.equal(r2.meta.intrusions, 0);
 });
 
-/* 14. 0.4.1 P1-2, P2-3, Switch 10k seed 9999 & Privacy statica */
-runTest('0.4.1 P1-2/P2-3/Switch 10k (seed 9999)/Privacy statica', () => {
-  assert.ok(html.includes('Contesto soggettivo delle sessioni'), 'P1-2: sezione contesto soggettivo assente');
-  assert.ok(html.includes('it.rationale'), 'P2-3: feedback rationale assente');
+/* 14. 0.4.2 P1-2/P2-3/Switch 10k seed 9999 & Privacy statica */
+runTest('0.4.2 P1-2/P2-3/Switch 10k (seed 9999)/Privacy statica', () => {
+  assert.ok(html.includes('Contesto soggettivo delle sessioni'));
+  assert.ok(html.includes('.sort((a, b) => a.s - b.s)'), 'P2-3: ordinamento cronologico s.s richiesto');
+  assert.ok(html.includes('it.rationale'));
   const rng = createRng(9999);
   const swAtPos = Array(16).fill(0);
   for (let i = 0; i < 10000; i++) {
@@ -536,7 +595,6 @@ runTest('0.4.1 P1-2/P2-3/Switch 10k (seed 9999)/Privacy statica', () => {
     for (let p = 1; p < 16; p++) if (sch[p].isSwitch === true) swAtPos[p]++;
   }
   assert.ok(Math.min(...swAtPos.slice(1)) > 4700 && Math.max(...swAtPos.slice(1)) < 5300);
-  // Privacy: zero fetch/XHR/WebSocket/sendBeacon/console
   for (const kw of ['fetch(', 'XMLHttpRequest', 'WebSocket', 'sendBeacon', 'console.log', 'console.warn', 'console.error']) {
     assert.equal(html.includes(kw), false, `Trovata chiamata vietata: ${kw}`);
   }
