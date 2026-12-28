@@ -937,6 +937,242 @@ runTest('0.4.5 AUD-044-01/02: AdaptiveDifficultyEngine via classifyTrial senza f
   assert.equal(html.includes('esito stream mancante/non valido'), false, 'Riferimento obsoleto solo stream non deve rimanere nel banner');
 });
 
+/* 21. 0.5.0 Analisi longitudinale: soglia 4 sessioni, finestre indipendenti acc/speed, livelli separati */
+runTest('0.5.0 Longitudinale: soglia 4, indipendenza acc/speed (T-050-10), multi-blocco e livelli misti', () => {
+  const mk = (s, ex, lv, outcome, acc, ms, extra = {}) => ({
+    s, ex, dom: EX[ex]?.dom || 'A', lv, acc, ms,
+    om: outcome === 'om' || outcome === 'miss', outcome,
+    validForAdaptation: true, legacyIncompatible: false, kind: 'allenamento', ...extra
+  });
+
+  // < 4 vs 4 sessioni su find Lv 2 (T-050-01)
+  const s3 = [
+    mk(1000, 'find', 2, 'ok', 0.5, 1200),
+    mk(2000, 'find', 2, 'ok', 0.75, 1000),
+    mk(3000, 'find', 2, 'ok', 1.0, 900)
+  ];
+  const r3 = StatisticsEngine.exerciseLongitudinal('find', s3, []);
+  assert.equal(r3.focusLevel, 2);
+  assert.equal(r3.byLevel[2].accuracy.available, false);
+  assert.equal(r3.byLevel[2].accuracy.comparableSessions, 3);
+  assert.equal(r3.byLevel[2].accuracy.delta, null);
+
+  const s4 = [...s3, mk(4000, 'find', 2, 'ok', 1.0, 800)];
+  const r4 = StatisticsEngine.exerciseLongitudinal('find', s4, []);
+  assert.equal(r4.byLevel[2].accuracy.available, true);
+  assert.equal(r4.byLevel[2].accuracy.windowSize, 2);
+  assert.equal(r4.byLevel[2].accuracy.initial, 0.625);
+  assert.equal(r4.byLevel[2].accuracy.recent, 1);
+  assert.equal(r4.byLevel[2].accuracy.deltaPct, 38);
+  assert.equal(r4.byLevel[2].speed.available, true);
+  assert.equal(r4.byLevel[2].speed.initialMedianMs, 1100);
+  assert.equal(r4.byLevel[2].speed.recentMedianMs, 850);
+  assert.equal(r4.byLevel[2].speed.deltaMedianMs, -250);
+
+  // T-050-02: Più blocchi nella stessa sessione consolidati in 1 punto
+  const multiBlock = Array.from({ length: 8 }, () => mk(1000, 'find', 2, 'ok', 1, 900));
+  const rMB = StatisticsEngine.exerciseLongitudinal('find', multiBlock, []);
+  assert.equal(rMB.byLevel[2].sessionsTotal, 1);
+  assert.equal(rMB.byLevel[2].accuracy.available, false);
+
+  // T-050-03: Livelli misti mai aggregati
+  const mixedLv = [
+    mk(1000, 'find', 2, 'ok', 1, 900), mk(2000, 'find', 2, 'ok', 1, 850),
+    mk(3000, 'find', 3, 'ok', 0.5, 1100), mk(4000, 'find', 3, 'ok', 0.75, 1000)
+  ];
+  const rML = StatisticsEngine.exerciseLongitudinal('find', mixedLv, []);
+  assert.deepEqual(rML.levels, [2, 3]);
+  assert.equal(rML.byLevel[2].accuracy.available, false);
+  assert.equal(rML.byLevel[3].accuracy.available, false);
+  assert.equal(rML.focusLevel, 3, 'A parità di sessioni comparabili vince il livello più recente');
+
+  // T-050-10: Indipendenza finestre Accuratezza vs Velocità su watch
+  const wSess = [
+    mk(1000, 'watch', 2, 'hit', 1, 400), mk(1000, 'watch', 2, 'cr', 1, null),
+    mk(2000, 'watch', 2, 'hit', 1, 420), mk(2000, 'watch', 2, 'cr', 1, null),
+    mk(3000, 'watch', 2, 'hit', 1, 440), mk(3000, 'watch', 2, 'cr', 1, null),
+    // S4 passiva: balancedAcc = 0.50, ma nessun tempo corretto attivo!
+    mk(4000, 'watch', 2, 'miss', 0, null), mk(4000, 'watch', 2, 'cr', 1, null)
+  ];
+  const rIndep = StatisticsEngine.exerciseLongitudinal('watch', wSess, []);
+  assert.equal(rIndep.byLevel[2].accuracy.comparableSessions, 4);
+  assert.equal(rIndep.byLevel[2].accuracy.available, true);
+  assert.equal(rIndep.byLevel[2].speed.comparableSessions, 3);
+  assert.equal(rIndep.byLevel[2].speed.available, false);
+  assert.equal(rIndep.byLevel[2].speed.deltaMedianMs, null);
+
+  // Stream classe singola: non comparabile per balanced accuracy
+  const wSingle = [mk(1000, 'watch', 2, 'hit', 1, 400), mk(1000, 'watch', 2, 'hit', 1, 420)];
+  const rSing = StatisticsEngine.exerciseLongitudinal('watch', wSingle, []);
+  assert.equal(rSing.byLevel[2].sessionsTotal, 1);
+  assert.equal(rSing.byLevel[2].accuracy.comparableSessions, 0);
+  assert.equal(rSing.byLevel[2].speed.comparableSessions, 1);
+});
+
+/* 22. 0.5.0 Stabilità: soglia 4, mediana/IQR/ratio separati, unrounded ratio, zero_median, intra-session */
+runTest('0.5.0 Stabilità: soglia 4, errori esclusi, zero_median e distinzione pooled vs intra-session', () => {
+  const mk = (s, ex, lv, outcome, acc, ms) => ({
+    s, ex, dom: EX[ex]?.dom || 'A', lv, acc, ms,
+    om: outcome === 'om' || outcome === 'miss', outcome,
+    validForAdaptation: true, legacyIncompatible: false
+  });
+
+  // T-050-05: < 4 tempi corretti attivi, errori/FA/CR esclusi
+  const w3 = [
+    mk(1, 'watch', 2, 'hit', 1, 400),
+    mk(1, 'watch', 2, 'hit', 1, 420),
+    mk(1, 'watch', 2, 'hit', 1, 440),
+    mk(1, 'watch', 2, 'fa', 0, 150),
+    mk(1, 'watch', 2, 'fa', 0, 160),
+    mk(1, 'watch', 2, 'cr', 1, null)
+  ];
+  const st3 = StatisticsEngine.exerciseStability('watch', w3, 2);
+  assert.equal(st3.n, 3);
+  assert.equal(st3.median.available, false);
+  assert.equal(st3.iqr.available, false);
+  assert.equal(st3.iqrRatio.available, false);
+
+  const w4 = [...w3, mk(2, 'watch', 2, 'hit', 1, 460)];
+  const st4 = StatisticsEngine.exerciseStability('watch', w4, 2);
+  assert.equal(st4.n, 4);
+  assert.equal(st4.scope, 'pooled_level');
+  assert.equal(st4.median.available, true);
+  assert.equal(st4.median.value, 430);
+  assert.equal(st4.iqr.available, true);
+  assert.equal(st4.iqrRatio.available, true);
+  // Ratio su valori non arrotondati: sorted=[400,420,440,460], med=430, q1=415, q3=445, iqr=30 -> 30/430 = 0.070
+  assert.equal(st4.iqrRatio.value, 0.07);
+  // Nessuna sessione ha >= 4 tempi nella stessa seduta (s=1 ha 3, s=2 ha 1) -> intraSession non disponibile!
+  assert.equal(st4.intraSession.available, false);
+  assert.equal(st4.intraSession.sessionsEligible, 0);
+
+  // T-050-11: mediana = 0 -> median e iqr disponibili, iqrRatio non calcolabile (zero_median)
+  const z4 = Array.from({ length: 4 }, () => mk(1, 'find', 2, 'ok', 1, 0));
+  const stZ = StatisticsEngine.exerciseStability('find', z4, 2);
+  assert.deepEqual(stZ.median, { value: 0, available: true, reason: 'ok' });
+  assert.deepEqual(stZ.iqr, { value: 0, available: true, reason: 'ok' });
+  assert.deepEqual(stZ.iqrRatio, { value: null, available: false, reason: 'zero_median' });
+  assert.equal(stZ.intraSession.available, true);
+  assert.equal(stZ.intraSession.medianIqrMs, 0);
+
+  // Tempi negativi esclusi
+  const neg = Array.from({ length: 4 }, () => mk(1, 'find', 2, 'ok', 1, -100));
+  assert.equal(StatisticsEngine.exerciseStability('find', neg, 2).n, 0);
+
+  // Unrounded ratio check: [100, 100, 101, 101] -> Q1=100, Q3=101, rawIqr=1, rawMed=100.5 -> 1 / 100.5 = 0.010
+  const unr = [mk(1, 'find', 2, 'ok', 1, 100), mk(1, 'find', 2, 'ok', 1, 100), mk(1, 'find', 2, 'ok', 1, 101), mk(1, 'find', 2, 'ok', 1, 101)];
+  const stUnr = StatisticsEngine.exerciseStability('find', unr, 2);
+  assert.equal(stUnr.iqrRatio.value, Number((1 / 100.5).toFixed(3)));
+});
+
+/* 23. 0.5.0 Familiarità: stream matrice confusione, non-stream delta, exposure/variant mancanti */
+runTest('0.5.0 Familiarità: matrice stream, classi incomplete, delta repeat-new e dati mancanti', () => {
+  const mk = (ex, lv, outcome, acc, ms, exposure, variant = 'v1') => ({
+    s: 1, ex, dom: EX[ex]?.dom || 'A', lv, acc, ms,
+    om: outcome === 'om' || outcome === 'miss', outcome,
+    exposure, variant, validForAdaptation: true, legacyIncompatible: false
+  });
+
+  // T-050-07: Non-stream find Lv 2
+  const fTrials = [
+    ...Array.from({ length: 3 }, () => mk('find', 2, 'ok', 0.5, 1000, 'first')),
+    ...Array.from({ length: 4 }, () => mk('find', 2, 'ok', 0.75, 950, 'new_variant', 'v2')),
+    ...Array.from({ length: 4 }, () => mk('find', 2, 'ok', 1.0, 800, 'repeat', 'v1')),
+    mk('find', 2, 'ok', 1.0, 900, undefined, 'legacy'),
+    mk('find', 2, 'ok', 1.0, 900, 'invalid_exp', null)
+  ];
+  const famF = StatisticsEngine.exerciseFamiliarity('find', fTrials, 2);
+  assert.equal(famF.categories.first.available, false);
+  assert.equal(famF.categories.new_variant.pct, 75);
+  assert.equal(famF.categories.repeat.pct, 100);
+  assert.equal(famF.deltaRepeatVsNewPct, 25);
+  assert.equal(famF.missingExposureCount, 2);
+  assert.equal(famF.missingVariantCount, 2);
+
+  // T-050-12: Stream watch con n >= 4 ma una sola classe -> incomplete_stream_classes
+  const wOneClass = Array.from({ length: 6 }, () => mk('watch', 2, 'hit', 1, 410, 'repeat'));
+  const famW = StatisticsEngine.exerciseFamiliarity('watch', wOneClass, 2);
+  assert.equal(famW.categories.repeat.n, 6);
+  assert.equal(famW.categories.repeat.available, false);
+  assert.equal(famW.categories.repeat.reason, 'incomplete_stream_classes');
+  assert.equal(famW.categories.repeat.acc, null);
+  assert.deepEqual(famW.categories.repeat.stream, {
+    hits: 6, misses: 0, correctRejections: 0, falseAlarms: 0,
+    hitRate: 1, crRate: null, balancedAcc: null
+  });
+  assert.equal(famW.deltaRepeatVsNewPct, null);
+});
+
+/* 24. 0.5.0 Qualità dell'osservazione (priorità esclusiva), regressione 0.4.5 e privacy */
+runTest('0.5.0 Qualità (T-050-13/14), ProgressTracker, regressione 0.4.5 e privacy', () => {
+  // T-050-13: 6 cause distinte con sovrapposizione di difetti -> una sola causa primaria ciascuna
+  const raw6 = [
+    { s: 1000, ex: 'find', lv: 99, acc: NaN, outcome: 'ok', legacyIncompatible: true },
+    { s: 1000, ex: 'words_free', lv: 99, acc: 1, outcome: 'ok', validForAdaptation: false, meta: { secOm: true } },
+    { s: 1000, ex: 'ghost', lv: 2, acc: NaN, outcome: 'ok' },
+    { s: 1000, ex: 'find', lv: 99, acc: 1.5, outcome: 'ok' },
+    { s: 1000, ex: 'find', lv: 99, acc: 1, outcome: 'hit' },
+    { s: 1000, ex: 'find', lv: 99, acc: 1, outcome: 'ok' }
+  ];
+  const before = JSON.stringify(raw6);
+  const q6 = StatisticsEngine.observationQuality(raw6, [{ s: 1000, q: 4, f: 2, c: 4, n: false }]);
+  assert.equal(JSON.stringify(raw6), before, 'observationQuality non deve mutare i dati grezzi');
+  assert.deepEqual(q6.excluded, { legacy: 1, secOmitted: 1, invalidAcc: 1, unclassifiable: 2, invalidLevel: 1, totalExcluded: 6 });
+  assert.equal(q6.validTrials, 0);
+  assert.equal(q6.totalRawTrials, q6.validTrials + q6.excluded.totalExcluded);
+
+  // T-050-14: sessioni duplicate e trial orfani
+  const qDup = StatisticsEngine.observationQuality(
+    [
+      { s: 1000, ex: 'find', lv: 2, acc: 1, ms: 900, outcome: 'ok', om: false },
+      { s: 2000, ex: 'find', lv: 2, acc: 1, ms: 800, outcome: 'ok', om: false }
+    ],
+    [{ s: 1000, q: 3, f: null, c: null, n: false }, { s: 1000, q: 5, f: null, c: null, n: false }]
+  );
+  assert.deepEqual(qDup.duplicateSessionIds, [1000]);
+  assert.equal(qDup.orphanSessionTrials, 1);
+  assert.equal(qDup.subjectiveContextCoverage.sessionsWithContext, 1);
+  assert.equal(qDup.subjectiveContextCoverage.totalSessions, 2);
+  assert.equal(qDup.subjectiveContextCoverage.ratio, 0.5);
+
+  // Regressione diretta vs backups/index-0.4.5.html
+  const html45 = fs.readFileSync(new URL('../backups/index-0.4.5.html', import.meta.url), 'utf8');
+  const m45 = html45.match(/<script>([\s\S]*?)<\/script>/);
+  const sb45 = {
+    console, Math, Date, Number, String, Boolean, Array, Object, Set, Map, JSON, RegExp, Error, TypeError,
+    isNaN, isFinite, parseInt, parseFloat, encodeURIComponent, decodeURIComponent,
+    setTimeout: () => 0, clearTimeout: () => {},
+    URL: { createObjectURL: () => 'blob:mock', revokeObjectURL: () => {} },
+    Blob: class MockBlob { constructor(parts) { this.parts = parts; } }
+  };
+  sb45.globalThis = sb45;
+  vm.createContext(sb45);
+  vm.runInContext(m45[1], sb45);
+  const M45 = sb45.MS;
+
+  const db45 = M45.blankDb(), db50 = blankDb();
+  const sess = { s: 1798438800000, kind: 'allenamento', q: 4, f: 2, c: 4, n: false, int: 0, complete: true, dom: 'A' };
+  const sampleTrials = [
+    { s: sess.s, ex: 'find', dom: 'A', lv: 2, acc: 1, ms: 900, om: false, outcome: 'ok', exposure: 'first', variant: 'v1', validForAdaptation: true, legacyIncompatible: false },
+    { s: sess.s, ex: 'watch', dom: 'A', lv: 2, acc: 1, ms: 420, om: false, outcome: 'hit', exposure: 'first', variant: 'v1', validForAdaptation: true, legacyIncompatible: false },
+    { s: sess.s, ex: 'watch', dom: 'A', lv: 2, acc: 1, ms: null, om: false, outcome: 'cr', exposure: 'first', variant: 'v1', validForAdaptation: true, legacyIncompatible: false }
+  ];
+  db45.sessions = [sess]; db45.trials = structuredClone(sampleTrials);
+  db50.sessions = [sess]; db50.trials = structuredClone(sampleTrials);
+  const r45 = M45.ProgressTracker.domainReport('A', db45);
+  const r50 = ProgressTracker.domainReport('A', db50);
+  assert.deepEqual(JSON.parse(JSON.stringify(r50.summary)), JSON.parse(JSON.stringify(r45.summary)));
+  assert.deepEqual(JSON.parse(JSON.stringify(r50.extraStream)), JSON.parse(JSON.stringify(r45.extraStream)));
+  assert.equal(r50.exerciseDetails.length, 2);
+
+  // Privacy statica e schema v4 invariato
+  assert.equal(SCHEMA_VERSION, 4);
+  for (const kw of ['fetch(', 'XMLHttpRequest', 'WebSocket', 'sendBeacon']) {
+    assert.equal(html.includes(kw), false, `Chiamata di rete vietata: ${kw}`);
+  }
+  assert.equal(/<script[^>]+src=/i.test(html), false, 'Script esterno vietato');
+});
+
 const passed = results.filter(r => r.ok).length;
 const failed = results.filter(r => !r.ok).length;
 console.log(`\nTOTALE: ${passed} superati, ${failed} falliti.`);

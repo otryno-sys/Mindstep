@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MINDSTEP 0.4.5</title>
+<title>MINDSTEP 0.5.0</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b6e69'/%3E%3Cpath d='M16 44V20l16 14 16-14v24' fill='none' stroke='%23ffffff' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
 :root{
@@ -89,11 +89,31 @@ svg{width:100%;height:auto;background:var(--card);border:1px solid var(--line);b
 .field{display:flex;flex-direction:column;gap:4px;margin:6px 0}
 .field label{font-size:.85rem;color:var(--mut);font-weight:600}
 .idxrow{border:1px solid var(--line);border-radius:8px;padding:10px;margin:8px 0;background:var(--bg)}
+details.exdetail{border:1px solid var(--line);border-radius:8px;margin:8px 0;background:var(--bg);overflow:hidden}
+details.exdetail>summary{
+  list-style:none;min-height:48px;padding:10px 12px;cursor:pointer;
+  display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 10px;
+  font-weight:600;font-size:.9rem;touch-action:manipulation;
+}
+details.exdetail>summary::-webkit-details-marker{display:none}
+details.exdetail>summary::after{content:'▾';color:var(--mut);font-size:.95rem;margin-left:auto;transition:transform .15s}
+details.exdetail[open]>summary{border-bottom:1px solid var(--line);background:var(--acc-soft)}
+details.exdetail[open]>summary::after{transform:rotate(180deg)}
+details.exdetail>summary:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
+.exbody{padding:10px 12px}
+.exsec{margin:10px 0;padding-top:8px;border-top:1px dashed var(--line)}
+.exsec:first-child{margin-top:0;padding-top:0;border-top:none}
+.exsec h4{margin:0 0 6px;font-size:.9rem;color:var(--ink)}
+.exmeta{font-weight:400;font-size:.8rem;color:var(--mut)}
+@media(max-width:420px){
+  details.exdetail>summary{padding:9px 10px;font-size:.85rem}
+  .exbody{padding:8px 9px}
+}
 </style>
 </head>
 <body>
 <header>
-  <h1>MINDSTEP <span class="ver">0.4.5</span></h1>
+  <h1>MINDSTEP <span class="ver">0.5.0</span></h1>
   <small>Conoscere, allenare e monitorare le proprie prestazioni cognitive. Indicatori sperimentali interni, non clinici.</small>
 </header>
 <nav id="nav" aria-label="Navigazione principale"></nav>
@@ -109,7 +129,7 @@ svg{width:100%;height:auto;background:var(--card);border:1px solid var(--line);b
 const SCHEMA_VERSION = 4;
 const STORAGE_KEY = 'mindstep04';
 const LEGACY_KEYS = ['mindstep03', 'mindstep02', 'mindstep01'];
-const EX_VERSION = '0.4.5';
+const EX_VERSION = '0.5.0';
 
 const DOMAINS = {
   M: 'Memoria',
@@ -1443,6 +1463,9 @@ const StatisticsEngine = {
   MIN_EXERCISES_DOMAIN: 2,
   MIN_SESSIONS_DOMAIN: 2,
   MIN_SWITCH_PER_COND: 4,
+  MIN_LONGITUDINAL_SESSIONS: 4,
+  MIN_STABILITY_SAMPLES: 4,
+  MIN_FAMILIARITY_TRIALS: 4,
 
   /* P0-4: Tempi delle SOLE risposte corrette attive (mai errori, FA, omissioni, CR) */
   correctActiveTimes(trials) {
@@ -1749,6 +1772,288 @@ const StatisticsEngine = {
       newVariant: this.summarize(cur.filter(t => t.exposure === 'new_variant')),
       repeat: this.summarize(cur.filter(t => t.exposure === 'repeat'))
     };
+  },
+
+  /* ==========================================================================
+   * 0.5.0 ANALYTICAL ENGINE (solo lettura, zero mutazioni, unica fonte classifyTrial)
+   * ========================================================================== */
+  validCorrectActiveTimes(validTrials) {
+    return validTrials
+      .filter(t => t && !t.om && (t.outcome === 'ok' || t.outcome === 'hit') && isNum(t.ms) && t.ms >= 0)
+      .map(t => t.ms);
+  },
+
+  exerciseLongitudinal(exId, trials, sessions = []) {
+    if (!Object.prototype.hasOwnProperty.call(EX, exId) || !EX[exId]) {
+      return { ex: exId, isStream: false, levels: [], focusLevel: null, byLevel: {} };
+    }
+    const isStream = Boolean(EX[exId].isStream);
+    const expected = isStream ? 'stream' : 'non_stream';
+    const valid = (Array.isArray(trials) ? trials : []).filter(t =>
+      t && t.ex === exId &&
+      this.classifyTrial(t) === expected &&
+      isInt(t.lv) && t.lv >= 1 && t.lv <= 5 &&
+      isNum(t.s)
+    );
+    const lvMap = new Map();
+    for (const t of valid) {
+      if (!lvMap.has(t.lv)) lvMap.set(t.lv, new Map());
+      const sMap = lvMap.get(t.lv);
+      if (!sMap.has(t.s)) sMap.set(t.s, []);
+      sMap.get(t.s).push(t);
+    }
+    const levels = [...lvMap.keys()].sort((a, b) => a - b);
+    const byLevel = {};
+    for (const lv of levels) {
+      const entries = [...lvMap.get(lv).entries()].sort((a, b) => a[0] - b[0]);
+      const points = entries.map(([sid, list]) => {
+        const acc = isStream ? this.streamMetrics(list).balancedAcc : mean(list.map(t => t.acc));
+        const cTimes = this.validCorrectActiveTimes(list);
+        const kinds = [...new Set(list.map(t => t.kind).filter(Boolean))];
+        return {
+          s: sid, n: list.length, kinds, acc,
+          pct: acc !== null ? Math.round(acc * 100) : null,
+          medianMs: cTimes.length ? Math.round(median(cTimes)) : null,
+          correctTimeCount: cTimes.length
+        };
+      });
+
+      const accPts = points.filter(p => p.acc !== null);
+      let accuracy = {
+        comparableSessions: accPts.length, available: false, reason: 'insufficient_sessions',
+        windowSize: 0, initial: null, recent: null, delta: null, deltaPct: null
+      };
+      if (accPts.length >= this.MIN_LONGITUDINAL_SESSIONS) {
+        const w = Math.min(3, Math.floor(accPts.length / 2));
+        const init = mean(accPts.slice(0, w).map(p => p.acc));
+        const rec = mean(accPts.slice(-w).map(p => p.acc));
+        accuracy = {
+          comparableSessions: accPts.length, available: true, reason: 'ok', windowSize: w,
+          initial: Number(init.toFixed(4)), recent: Number(rec.toFixed(4)),
+          delta: Number((rec - init).toFixed(4)), deltaPct: Math.round((rec - init) * 100)
+        };
+      }
+
+      const spdPts = points.filter(p => p.medianMs !== null);
+      let speed = {
+        comparableSessions: spdPts.length, available: false, reason: 'insufficient_sessions',
+        windowSize: 0, initialMedianMs: null, recentMedianMs: null, deltaMedianMs: null
+      };
+      if (spdPts.length >= this.MIN_LONGITUDINAL_SESSIONS) {
+        const w = Math.min(3, Math.floor(spdPts.length / 2));
+        const initMs = Math.round(median(spdPts.slice(0, w).map(p => p.medianMs)));
+        const recMs = Math.round(median(spdPts.slice(-w).map(p => p.medianMs)));
+        speed = {
+          comparableSessions: spdPts.length, available: true, reason: 'ok', windowSize: w,
+          initialMedianMs: initMs, recentMedianMs: recMs, deltaMedianMs: recMs - initMs
+        };
+      }
+
+      byLevel[lv] = {
+        lv,
+        metricType: isStream ? 'balanced_accuracy' : 'accuracy',
+        sessionsTotal: points.length,
+        points,
+        accuracy,
+        speed
+      };
+    }
+
+    let focusLevel = null;
+    for (const lv of levels) {
+      if (focusLevel === null) { focusLevel = lv; continue; }
+      const cur = byLevel[lv], best = byLevel[focusLevel];
+      const curScore = Math.max(cur.accuracy.comparableSessions, cur.speed.comparableSessions);
+      const bestScore = Math.max(best.accuracy.comparableSessions, best.speed.comparableSessions);
+      const curLast = cur.points.length ? cur.points[cur.points.length - 1].s : 0;
+      const bestLast = best.points.length ? best.points[best.points.length - 1].s : 0;
+      if (curScore > bestScore || (curScore === bestScore && curLast > bestLast)) {
+        focusLevel = lv;
+      }
+    }
+    return { ex: exId, isStream, levels, focusLevel, byLevel };
+  },
+
+  exerciseStability(exId, trials, lv = null) {
+    const scope = lv === null ? 'pooled_all_levels' : 'pooled_level';
+    if (!Object.prototype.hasOwnProperty.call(EX, exId) || !EX[exId]) {
+      const u = { value: null, available: false, reason: 'unknown_exercise' };
+      return {
+        ex: exId, lv, scope, n: 0,
+        median: { ...u }, iqr: { ...u }, iqrRatio: { ...u },
+        intraSession: { sessionsEligible: 0, medianIqrMs: null, available: false }
+      };
+    }
+    const expected = EX[exId].isStream ? 'stream' : 'non_stream';
+    const valid = (Array.isArray(trials) ? trials : []).filter(t =>
+      t && t.ex === exId &&
+      this.classifyTrial(t) === expected &&
+      (lv === null ? true : t.lv === lv)
+    );
+    const times = this.validCorrectActiveTimes(valid);
+
+    // Variabilità intra-sessione (separata dal pooling tra sessioni)
+    const bySess = new Map();
+    for (const t of valid) {
+      if (!isNum(t.s)) continue;
+      if (!bySess.has(t.s)) bySess.set(t.s, []);
+      bySess.get(t.s).push(t);
+    }
+    const sessIqrs = [];
+    for (const list of bySess.values()) {
+      const st = this.validCorrectActiveTimes(list);
+      if (st.length >= this.MIN_STABILITY_SAMPLES) {
+        const ss = [...st].sort((x, y) => x - y);
+        sessIqrs.push(percentile(ss, 0.75) - percentile(ss, 0.25));
+      }
+    }
+    const intraSession = {
+      sessionsEligible: sessIqrs.length,
+      medianIqrMs: sessIqrs.length ? Math.round(median(sessIqrs)) : null,
+      available: sessIqrs.length > 0
+    };
+
+    if (times.length < this.MIN_STABILITY_SAMPLES) {
+      const ins = { value: null, available: false, reason: 'insufficient_samples' };
+      return {
+        ex: exId, lv, scope, n: times.length,
+        median: { ...ins }, iqr: { ...ins }, iqrRatio: { ...ins },
+        intraSession
+      };
+    }
+    // Rapporti calcolati su mediana e IQR NON arrotondati
+    const sorted = [...times].sort((x, y) => x - y);
+    const rawMed = median(sorted);
+    const rawIqr = percentile(sorted, 0.75) - percentile(sorted, 0.25);
+    const medObj = { value: Math.round(rawMed), available: true, reason: 'ok' };
+    const iqrObj = { value: Math.round(rawIqr), available: true, reason: 'ok' };
+    const ratioObj = rawMed === 0
+      ? { value: null, available: false, reason: 'zero_median' }
+      : { value: Number((rawIqr / rawMed).toFixed(3)), available: true, reason: 'ok' };
+    return {
+      ex: exId, lv, scope, n: times.length,
+      median: medObj, iqr: iqrObj, iqrRatio: ratioObj,
+      intraSession
+    };
+  },
+
+  exerciseFamiliarity(exId, trials, lv = null) {
+    const known = Object.prototype.hasOwnProperty.call(EX, exId) && Boolean(EX[exId]);
+    const isStream = Boolean(known && EX[exId].isStream);
+    const metricType = known ? (isStream ? 'balanced_accuracy' : 'accuracy') : null;
+    const emptyCat = reason => ({
+      n: 0, metricType, available: false, reason, acc: null, pct: null, medianMs: null,
+      stream: isStream ? { hits: 0, misses: 0, correctRejections: 0, falseAlarms: 0, hitRate: null, crRate: null, balancedAcc: null } : null
+    });
+    if (!known) {
+      return {
+        ex: exId, lv, isStream: false, metricType: null,
+        categories: { first: emptyCat('unknown_exercise'), new_variant: emptyCat('unknown_exercise'), repeat: emptyCat('unknown_exercise') },
+        missingExposureCount: 0, missingVariantCount: 0, deltaRepeatVsNewPct: null
+      };
+    }
+    const expected = isStream ? 'stream' : 'non_stream';
+    const valid = (Array.isArray(trials) ? trials : []).filter(t =>
+      t && t.ex === exId &&
+      this.classifyTrial(t) === expected &&
+      (lv === null ? true : t.lv === lv)
+    );
+    let missingExposureCount = 0, missingVariantCount = 0;
+    const buckets = { first: [], new_variant: [], repeat: [] };
+    for (const t of valid) {
+      if (!t.variant || t.variant === 'legacy') missingVariantCount++;
+      if (t.exposure === 'first' || t.exposure === 'new_variant' || t.exposure === 'repeat') buckets[t.exposure].push(t);
+      else missingExposureCount++;
+    }
+    const categories = {};
+    for (const cat of ['first', 'new_variant', 'repeat']) {
+      const list = buckets[cat];
+      const cTimes = this.validCorrectActiveTimes(list);
+      const medMs = cTimes.length ? Math.round(median(cTimes)) : null;
+      const sm = isStream ? this.streamMetrics(list) : null;
+      const streamObj = isStream ? {
+        hits: sm.hits, misses: sm.misses,
+        correctRejections: sm.correctRejections, falseAlarms: sm.falseAlarms,
+        hitRate: sm.hitRate, crRate: sm.crRate, balancedAcc: sm.balancedAcc
+      } : null;
+      if (list.length < this.MIN_FAMILIARITY_TRIALS) {
+        categories[cat] = {
+          n: list.length, metricType, available: false, reason: 'insufficient_trials',
+          acc: null, pct: null, medianMs: null, stream: streamObj
+        };
+        continue;
+      }
+      const acc = isStream ? sm.balancedAcc : mean(list.map(t => t.acc));
+      const ok = acc !== null;
+      categories[cat] = {
+        n: list.length, metricType, available: ok,
+        reason: ok ? 'ok' : 'incomplete_stream_classes',
+        acc, pct: ok ? Math.round(acc * 100) : null,
+        medianMs: medMs, stream: streamObj
+      };
+    }
+    const repCat = categories.repeat, newCat = categories.new_variant;
+    const deltaRepeatVsNewPct = (repCat.available && newCat.available && repCat.metricType === newCat.metricType)
+      ? Math.round((repCat.acc - newCat.acc) * 100) : null;
+    return {
+      ex: exId, lv, isStream, metricType, categories,
+      missingExposureCount, missingVariantCount, deltaRepeatVsNewPct
+    };
+  },
+
+  observationQuality(trials, sessions = [], exId = null) {
+    const allTrials = Array.isArray(trials) ? trials : [];
+    const allSessions = Array.isArray(sessions) ? sessions : [];
+    const scope = exId === null ? allTrials : allTrials.filter(t => t && t.ex === exId);
+    const excluded = { legacy: 0, secOmitted: 0, invalidAcc: 0, unclassifiable: 0, invalidLevel: 0, totalExcluded: 0 };
+    let validTrials = 0;
+    const validSessionIds = new Set();
+    const lvSet = new Set();
+    for (const t of scope) {
+      const cls = this.classifyTrial(t);
+      if (cls === 'legacy') { excluded.legacy++; continue; }
+      if (cls === 'sec_omitted') { excluded.secOmitted++; continue; }
+      if (cls === 'unclassifiable') { excluded.unclassifiable++; continue; }
+      if (cls === 'invalid_acc') { excluded.invalidAcc++; continue; }
+      if (!isInt(t.lv) || t.lv < 1 || t.lv > 5) { excluded.invalidLevel++; continue; }
+      validTrials++;
+      if (isNum(t.s)) validSessionIds.add(t.s);
+      lvSet.add(t.lv);
+    }
+    excluded.totalExcluded = excluded.legacy + excluded.secOmitted + excluded.invalidAcc + excluded.unclassifiable + excluded.invalidLevel;
+
+    const sessCounts = new Map();
+    for (const s of allSessions) {
+      if (s && isNum(s.s)) sessCounts.set(s.s, (sessCounts.get(s.s) || 0) + 1);
+    }
+    const duplicateSessionIds = [...sessCounts.entries()].filter(([, c]) => c > 1).map(([id]) => id);
+    let orphanSessionTrials = 0;
+    for (const sid of validSessionIds) {
+      if (!sessCounts.has(sid)) orphanSessionTrials++;
+    }
+    const uniqueMatched = new Map();
+    for (const s of allSessions) {
+      if (s && validSessionIds.has(s.s) && !uniqueMatched.has(s.s)) uniqueMatched.set(s.s, s);
+    }
+    const withCtx = [...uniqueMatched.values()].filter(s => isNum(s.q) || isNum(s.f) || isNum(s.c) || s.n === true).length;
+    const totalSessions = validSessionIds.size;
+    const levelsPresent = [...lvSet].sort((a, b) => a - b);
+    return {
+      ex: exId,
+      totalRawTrials: scope.length,
+      validTrials,
+      excluded,
+      sessionsCount: totalSessions,
+      duplicateSessionIds,
+      orphanSessionTrials,
+      levelsPresent,
+      multiLevel: levelsPresent.length > 1,
+      subjectiveContextCoverage: {
+        sessionsWithContext: withCtx,
+        totalSessions,
+        ratio: totalSessions ? Number((withCtx / totalSessions).toFixed(2)) : null
+      }
+    };
   }
 };
 
@@ -1906,6 +2211,39 @@ const ExportManager = {
 };
 
 const ProgressTracker = {
+  exerciseReport(exId, dbObj) {
+    const meta = EX[exId];
+    const trials = Array.isArray(dbObj && dbObj.trials) ? dbObj.trials : [];
+    const sessions = Array.isArray(dbObj && dbObj.sessions) ? dbObj.sessions : [];
+    const longitudinal = StatisticsEngine.exerciseLongitudinal(exId, trials, sessions);
+    const quality = StatisticsEngine.observationQuality(trials, sessions, exId);
+    const stabilityByLevel = {};
+    const familiarityByLevel = {};
+    for (const lv of longitudinal.levels) {
+      stabilityByLevel[lv] = StatisticsEngine.exerciseStability(exId, trials, lv);
+      familiarityByLevel[lv] = StatisticsEngine.exerciseFamiliarity(exId, trials, lv);
+    }
+    const fl = longitudinal.focusLevel;
+    const flLong = fl !== null ? longitudinal.byLevel[fl] : null;
+    const flStab = fl !== null ? stabilityByLevel[fl] : null;
+    const flFam = fl !== null ? familiarityByLevel[fl] : null;
+    const sufficiency = {
+      longitudinal: Boolean(flLong && (flLong.accuracy.available || flLong.speed.available)),
+      stability: Boolean(flStab && flStab.median.available && flStab.iqr.available),
+      familiarity: Boolean(flFam && Object.values(flFam.categories).some(c => c.available))
+    };
+    return {
+      ex: exId,
+      name: meta ? meta.name : exId,
+      dom: meta ? meta.dom : null,
+      isStream: Boolean(meta && meta.isStream),
+      longitudinal,
+      stabilityByLevel,
+      familiarityByLevel,
+      quality,
+      sufficiency
+    };
+  },
   domainReport(domKey, dbObj) {
     const trials = StatisticsEngine.domainTrials(domKey, dbObj.trials);
     const summary = StatisticsEngine.summarize(trials);
@@ -1915,7 +2253,14 @@ const ProgressTracker = {
     const extraSwitch = domKey === 'E' ? StatisticsEngine.switchMetrics(trials) : null;
     /* P2 (AUD-042-01): Riusa summary.stream (unica fonte di verità validata) */
     const extraStream = (domKey === 'A' || domKey === 'E') ? summary.stream : null;
-    return { domKey, title: ALL_DOMAINS[domKey], summary, bySession, exposure, extraWords, extraSwitch, extraStream, comparableWarning: summary.levelWarning };
+    const quality = StatisticsEngine.observationQuality(trials, dbObj.sessions);
+    const exIds = [...new Set(trials.filter(t => t && StatisticsEngine.isKnownExercise(t)).map(t => t.ex))];
+    const exerciseDetails = exIds.map(id => this.exerciseReport(id, dbObj));
+    return {
+      domKey, title: ALL_DOMAINS[domKey], summary, bySession, exposure,
+      extraWords, extraSwitch, extraStream, comparableWarning: summary.levelWarning,
+      quality, exerciseDetails
+    };
   }
 };
 
@@ -1964,6 +2309,12 @@ const syncTableScrollHints = () => {
 if (typeof window !== 'undefined') window.addEventListener('resize', syncTableScrollHints, { passive: true });
 const render = html => {
   app.innerHTML = html;
+  app.querySelectorAll('details.exdetail').forEach(d => {
+    if (!d.dataset.toggleBound) {
+      d.dataset.toggleBound = '1';
+      d.addEventListener('toggle', syncTableScrollHints);
+    }
+  });
   syncTableScrollHints();
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(syncTableScrollHints);
 };
@@ -2513,11 +2864,17 @@ function home() {
 
   render(`${warnStorage()}
     ${showOnboarding ? `<div class="card">
-      <h3>Prima configurazione — Profilo cognitivo iniziale</h3>
-      <p>Hai già una valutazione cognitiva documentata (es. WAIS-IV)? Puoi registrarla e iniziare subito ad allenarti senza ripetere il test iniziale.</p>
+      <h3>Benvenuto in MINDSTEP 0.5.0</h3>
+      <p>Strumento personale offline per allenarti con brevi esercizi cognitivi e osservare le tue prestazioni nel tempo, anche da smartphone.</p>
+      <ul style="margin:6px 0;padding-left:20px;font-size:.9rem">
+        <li><b>Come funziona:</b> scegli una sessione breve (5, 10 o 20 min) o un singolo dominio. Il check-in iniziale è facoltativo.</li>
+        <li><b>4 dimensioni separate:</b> <em>prestazione osservata</em>, <em>stabilità dei tempi</em>, <em>familiarità</em> (varianti nuove vs ripetute) e <em>qualità del dato</em>. Nessun punteggio unico artificiale.</li>
+        <li><b>Limiti chiari:</b> non è un test clinico o diagnostico, non misura il QI e non dimostra automaticamente trasferimento alla vita quotidiana. I dati restano solo su questo dispositivo.</li>
+      </ul>
+      <p class="mut">Hai già una valutazione cognitiva documentata (es. WAIS-IV)? Puoi registrarla separatamente nel profilo.</p>
       <div class="row">
-        ${btn('onbManual', 'Inserisci risultati esterni', 'p')}
-        ${btn('onbDirect', 'Avvia senza dati precedenti')}
+        ${btn('onbDirect', 'Inizia subito ad allenarti', 'p')}
+        ${btn('onbManual', 'Inserisci risultati esterni')}
       </div>
     </div>` : ''}
     <div class="box">
@@ -2560,10 +2917,112 @@ function home() {
   on('[data-d]', b => setupSession(null, b.dataset.d));
 }
 
+const fmtSigned = (v, unit = '') => v === null || v === undefined ? '–' : `${v > 0 ? '+' : ''}${v}${unit}`;
+const renderExerciseDetail = ed => {
+  const lon = ed.longitudinal;
+  const fl = lon.focusLevel;
+  const flRep = fl !== null ? lon.byLevel[fl] : null;
+  const flStab = fl !== null ? ed.stabilityByLevel[fl] : null;
+  const flFam = fl !== null ? ed.familiarityByLevel[fl] : null;
+  const q = ed.quality;
+  const lvRange = q.levelsPresent.length
+    ? (q.levelsPresent.length === 1 ? `Lv ${q.levelsPresent[0]}` : `Lv ${q.levelsPresent[0]}–${q.levelsPresent[q.levelsPresent.length - 1]}`)
+    : 'Lv –';
+  const metricTag = ed.isStream ? 'Bal.Acc' : 'Acc.';
+  const focusAccPct = flRep && flRep.points.length
+    ? (flRep.points[flRep.points.length - 1].pct !== null ? `${flRep.points[flRep.points.length - 1].pct}%` : '–')
+    : '–';
+  const sessTag = q.sessionsCount === 1 ? '1 sess.' : `${q.sessionsCount} sess.`;
+
+  const lonHtml = !flRep ? '<p class="mut">Nessuna sessione valida stratificabile per livello.</p>' : (() => {
+    const accSeries = flRep.points.map(p => p.pct);
+    const timeSeries = flRep.points.map(p => p.medianMs !== null ? Number((p.medianMs / 1000).toFixed(2)) : null);
+    const vTimes = timeSeries.filter(isNum);
+    const maxT = vTimes.length ? Math.max(2, Math.ceil(Math.max(...vTimes) * 1.15)) : 5;
+    const accDeltaTxt = flRep.accuracy.available
+      ? `<b>${fmtSigned(flRep.accuracy.deltaPct, '%')}</b> (${Math.round(flRep.accuracy.initial * 100)}% → ${Math.round(flRep.accuracy.recent * 100)}%, finestre da ${flRep.accuracy.windowSize} sess. su ${flRep.accuracy.comparableSessions})`
+      : `Dati insufficienti (${flRep.accuracy.comparableSessions}/${StatisticsEngine.MIN_LONGITUDINAL_SESSIONS} sessioni comparabili)`;
+    const spdDeltaTxt = flRep.speed.available
+      ? `<b>${fmtSigned(flRep.speed.deltaMedianMs, ' ms')}</b> (${fmtSec(flRep.speed.initialMedianMs)} → ${fmtSec(flRep.speed.recentMedianMs)}, finestre da ${flRep.speed.windowSize} sess. su ${flRep.speed.comparableSessions})`
+      : `Dati insufficienti (${flRep.speed.comparableSessions}/${StatisticsEngine.MIN_LONGITUDINAL_SESSIONS} sessioni con tempi corretti)`;
+    const otherLvs = lon.levels.filter(x => x !== fl);
+    return `<p class="mut">Livello di riferimento: <b>Lv ${fl}</b>${otherLvs.length ? ` (altri livelli non mescolati: ${otherLvs.map(x => `Lv ${x}`).join(', ')})` : ''}.</p>
+      ${svgChart(`${metricTag} per sessione — Lv ${fl}`, accSeries, 100, '%')}
+      ${vTimes.length ? svgChart(`Mediana corretta (s) — Lv ${fl}`, timeSeries, maxT, ' s', '#c88a1e') : ''}
+      <p class="mut">Andamento ${metricTag}: ${accDeltaTxt}<br>Andamento velocità: ${spdDeltaTxt}</p>`;
+  })();
+
+  const stabHtml = !flStab ? '<p class="mut">Dati insufficienti per la stabilità.</p>' : (() => {
+    const medTxt = flStab.median.available ? fmtSec(flStab.median.value) : `Dati insufficienti (${flStab.n}/${StatisticsEngine.MIN_STABILITY_SAMPLES})`;
+    const iqrTxt = flStab.iqr.available ? fmtSec(flStab.iqr.value) : `Dati insufficienti (${flStab.n}/${StatisticsEngine.MIN_STABILITY_SAMPLES})`;
+    const ratioTxt = flStab.iqrRatio.available
+      ? String(flStab.iqrRatio.value)
+      : flStab.iqrRatio.reason === 'zero_median' ? 'Non calcolabile (mediana 0)' : `Dati insufficienti (${flStab.n}/${StatisticsEngine.MIN_STABILITY_SAMPLES})`;
+    const intraTxt = flStab.intraSession.available
+      ? `${fmtSec(flStab.intraSession.medianIqrMs)} (${flStab.intraSession.sessionsEligible} sess.)`
+      : 'Non disponibile (servono ≥4 tempi nella stessa seduta)';
+    return `<div class="tablebox"><div class="tablewrap" tabindex="0" role="region" aria-label="Stabilità ${escHtml(ed.name)}"><table class="tcompact">
+      <tr><th>Indicatore (Lv ${fl})</th><th>Valore</th></tr>
+      <tr><td>Mediana corretta (n=${flStab.n})</td><td>${escHtml(medTxt)}</td></tr>
+      <tr><td>IQR pooled tra sessioni</td><td>${escHtml(iqrTxt)}</td></tr>
+      <tr><td>Rapporto IQR / mediana</td><td>${escHtml(ratioTxt)}</td></tr>
+      <tr><td>IQR mediano intra-sessione</td><td>${escHtml(intraTxt)}</td></tr>
+    </table></div><p class="scrollhint" aria-hidden="true">Scorri orizzontalmente →</p></div>`;
+  })();
+
+  const famHtml = !flFam ? '<p class="mut">Dati insufficienti per la familiarità.</p>' : (() => {
+    const rows = [['first', 'Prima'], ['new_variant', 'Nuova var.'], ['repeat', 'Ripetuta']].map(([key, label]) => {
+      const c = flFam.categories[key];
+      const esito = c.available
+        ? `${c.pct}%`
+        : c.reason === 'incomplete_stream_classes' ? 'Classi incompl.' : `Insuff. (${c.n}/${StatisticsEngine.MIN_FAMILIARITY_TRIALS})`;
+      const extra = ed.isStream && c.stream
+        ? `<br><small>H:${c.stream.hits} M:${c.stream.misses} CR:${c.stream.correctRejections} FA:${c.stream.falseAlarms}</small>`
+        : '';
+      return `<tr><td>${label}</td><td>${c.n}</td><td>${esito}${extra}</td><td>${fmtSec(c.medianMs)}</td></tr>`;
+    }).join('');
+    const deltaTxt = flFam.deltaRepeatVsNewPct !== null
+      ? `<p class="mut">Differenza Ripetuta − Nuova variante (Lv ${fl}): <b>${fmtSigned(flFam.deltaRepeatVsNewPct, '%')}</b></p>`
+      : '<p class="mut">Confronto Ripetuta vs Nuova variante: dati insufficienti.</p>';
+    const notes = [];
+    if (flFam.missingExposureCount) notes.push(`senza exposure: ${flFam.missingExposureCount}`);
+    if (flFam.missingVariantCount) notes.push(`variante non verificabile/legacy: ${flFam.missingVariantCount}`);
+    return `<div class="tablebox"><div class="tablewrap" tabindex="0" role="region" aria-label="Familiarità ${escHtml(ed.name)}"><table class="tcompact">
+      <tr><th>Cat.</th><th>n</th><th>${metricTag}</th><th>Med.</th></tr>
+      ${rows}
+    </table></div><p class="scrollhint" aria-hidden="true">Scorri orizzontalmente →</p></div>
+    ${deltaTxt}
+    ${notes.length ? `<p class="mut"><small>Note dati: ${escHtml(notes.join(' · '))}.</small></p>` : ''}
+    <p class="mut"><small>Riflette la cronologia locale del compito; non dimostra trasferimento alla vita quotidiana.</small></p>`;
+  })();
+
+  const exParts = [];
+  if (q.excluded.legacy) exParts.push(`legacy: ${q.excluded.legacy}`);
+  if (q.excluded.secOmitted) exParts.push(`secondario omesso: ${q.excluded.secOmitted}`);
+  if (q.excluded.invalidAcc) exParts.push(`acc invalida: ${q.excluded.invalidAcc}`);
+  if (q.excluded.unclassifiable) exParts.push(`non class.: ${q.excluded.unclassifiable}`);
+  if (q.excluded.invalidLevel) exParts.push(`livello invalido: ${q.excluded.invalidLevel}`);
+  const covTxt = q.subjectiveContextCoverage.totalSessions
+    ? `${q.subjectiveContextCoverage.sessionsWithContext}/${q.subjectiveContextCoverage.totalSessions} sess. (${Math.round(q.subjectiveContextCoverage.ratio * 100)}%)`
+    : '–';
+  const qualHtml = `<p class="mut">Prove valide: <b>${q.validTrials}</b> su ${q.totalRawTrials} · Escluse: <b>${q.excluded.totalExcluded}</b>${exParts.length ? ` (${escHtml(exParts.join(', '))})` : ''}.<br>Sessioni: ${q.sessionsCount} · Livelli: ${escHtml(q.levelsPresent.length ? q.levelsPresent.join(', ') : '–')} · Check-in soggettivo: ${escHtml(covTxt)}.${q.duplicateSessionIds.length ? `<br><b>Attenzione:</b> ID sessione duplicati rilevati (${q.duplicateSessionIds.length}).` : ''}${q.orphanSessionTrials ? `<br><b>Attenzione:</b> ${q.orphanSessionTrials} sessione/i orfana/e.` : ''}</p>`;
+
+  return `<details class="exdetail">
+    <summary><span>${escHtml(ed.name)}</span><span class="exmeta">${metricTag} ${focusAccPct} · ${lvRange} · ${sessTag}</span></summary>
+    <div class="exbody">
+      <div class="exsec"><h4>1. Prestazione e andamento longitudinale</h4>${lonHtml}</div>
+      <div class="exsec"><h4>2. Stabilità della prestazione</h4>${stabHtml}</div>
+      <div class="exsec"><h4>3. Familiarità con il compito</h4>${famHtml}</div>
+      <div class="exsec"><h4>4. Qualità dell’osservazione</h4>${qualHtml}</div>
+    </div>
+  </details>`;
+};
+
 function showProgress(banner = '') {
   clearTimers();
   activeAccountFn = null;
-  let html = `${warnStorage()}${banner ? `<div class="box">${escHtml(banner)}</div>` : ''}<h2>Progressi (profilo operativo MINDSTEP)</h2>`;
+  let html = `${warnStorage()}${banner ? `<div class="box">${escHtml(banner)}</div>` : ''}<h2>Progressi (profilo operativo MINDSTEP)</h2>
+  <p class="mut">Ogni esercizio separa <b>prestazione</b>, <b>stabilità</b>, <b>familiarità</b> e <b>qualità del dato</b>. Tocca un esercizio per aprire i dettagli a parità di livello.</p>`;
   const ctxSessions = [...(db.sessions || [])]
     .filter(s => isNum(s.q) || isNum(s.f) || isNum(s.c) || s.n === true)
     .sort((a, b) => a.s - b.s);
@@ -2594,7 +3053,7 @@ function showProgress(banner = '') {
       ${rep.comparableWarning ? `<div class="box warn"><small>Livelli diversi (${s.minLv}–${s.maxLv}): non confrontare direttamente senza considerare la difficoltà.</small></div>` : ''}
       ${!s.heterogeneous ? svgChart('Accuratezza per sessione (%)', accVals, 100, '%') : ''}
       ${validTimes.length ? svgChart('Tempo mediano risposte corrette (s)', timeVals, maxTime, ' s', '#c88a1e') : ''}
-      <div class="tablewrap" tabindex="0" role="region" aria-label="Metriche ${escHtml(rep.title)}"><table>
+      <div class="tablebox"><div class="tablewrap" tabindex="0" role="region" aria-label="Metriche ${escHtml(rep.title)}"><table>
         <tr><th>Metrica</th><th>Valore</th></tr>
         <tr><td>Sessioni / Esercizi</td><td>${s.sessionsCount} / ${s.exercisesCount}</td></tr>
         <tr><td>Accuratezza</td><td>${escHtml(accRowVal)}</td></tr>
@@ -2603,8 +3062,8 @@ function showProgress(banner = '') {
         <tr><td>Tempo mediano errori (diagnostico)</td><td>${fmtSec(s.errorMedianMs)}</td></tr>
         <tr><td>Difficoltà (media / range)</td><td>${s.avgLv ?? '–'} (${s.minLv ?? '–'}–${s.maxLv ?? '–'})</td></tr>
         <tr><td>Affidabilità stimata</td><td>${escHtml(s.reliability)}</td></tr>
-      </table></div>
-      ${s.byExercise.length ? `<div class="tablewrap" tabindex="0" role="region" aria-label="Breakdown per esercizio"><table class="tcompact">
+      </table></div><p class="scrollhint" aria-hidden="true">Scorri orizzontalmente →</p></div>
+      ${s.byExercise.length ? `<div class="tablebox"><div class="tablewrap" tabindex="0" role="region" aria-label="Breakdown per esercizio"><table class="tcompact">
         <tr><th>Esercizio</th><th>Metrica</th><th>Esito</th><th>Valide</th></tr>
         ${s.byExercise.map(ex => `<tr>
           <td>${escHtml(ex.name)}</td>
@@ -2612,7 +3071,8 @@ function showProgress(banner = '') {
           <td>${ex.pct !== null ? ex.pct + '%' : '–'}</td>
           <td>${ex.n}${ex.excludedCount ? ` <small>(-${ex.excludedCount})</small>` : ''}</td>
         </tr>`).join('')}
-      </table></div>` : ''}
+      </table></div><p class="scrollhint" aria-hidden="true">Scorri orizzontalmente →</p></div>` : ''}
+      ${rep.exerciseDetails.length ? `<h4 style="margin:12px 0 4px">Dettaglio per esercizio (a parità di livello)</h4>${rep.exerciseDetails.map(renderExerciseDetail).join('')}` : ''}
       ${rep.extraStream && rep.extraStream.n ? `<p class="mut"><b>Go/No-Go & Vigilanza:</b> Hit ${rep.extraStream.hits} (${fmtPct(rep.extraStream.hitRate)}) · Miss ${rep.extraStream.misses} · FA ${rep.extraStream.falseAlarms} (${fmtPct(rep.extraStream.faRate)}) · CR ${rep.extraStream.correctRejections} (${fmtPct(rep.extraStream.crRate)}) · Acc. bilanciata ${fmtPct(rep.extraStream.balancedAcc)} · RT Hit ${fmtSec(rep.extraStream.hitMedianMs)}.</p>` : ''}
       <p class="mut">Prima sessione: ${fmtPct(rep.exposure.first.acc)} (n=${rep.exposure.first.n}) · Nuove varianti: ${fmtPct(rep.exposure.newVariant.acc)} (n=${rep.exposure.newVariant.n}) · Ripetute: ${fmtPct(rep.exposure.repeat.acc)} (n=${rep.exposure.repeat.n}).</p>`}`;
 
@@ -2660,7 +3120,7 @@ function showMethod() {
   clearTimers();
   activeAccountFn = null;
   render(`${warnStorage()}
-    <h2>Metodo, classificazione e limiti (0.4.5)</h2>
+    <h2>Metodo, classificazione e limiti (0.5.0)</h2>
     <div class="box">
       <b>Classificazione A / B / C:</b>
       <ul>
@@ -2669,6 +3129,13 @@ function showMethod() {
         <li><b>C. Misura sperimentale proprietaria:</b> soglie adattive, pianificazione, ottimizzazione e prove pratiche.</li>
       </ul>
     </div>
+    <h3>Analisi 0.5.0 (4 dimensioni separate)</h3>
+    <ul>
+      <li><b>Prestazione e andamento longitudinale:</b> per singolo esercizio e singolo livello, con soglia minima di 4 sessioni comparabili (finestre iniziale e recente disgiunte).</li>
+      <li><b>Stabilità temporale:</b> mediana, IQR pooled, rapporto IQR/mediana (su valori non arrotondati) e IQR intra-sessione su soli tempi corretti attivi (min. 4 campioni).</li>
+      <li><b>Familiarità:</b> confronto <em>prima / nuova variante / ripetuta</em> per esercizio e livello (min. 4 prove per categoria); non dimostra trasferimento quotidiano.</li>
+      <li><b>Qualità dell’osservazione:</b> conteggi trasparenti di prove valide ed escluse per causa primaria esclusiva tramite <code>StatisticsEngine.classifyTrial()</code>.</li>
+    </ul>
     <h3>Catalogo sintetico (${Object.keys(EX).length} esercizi)</h3>
     <div class="tablewrap"><table>
       <tr><th>Dominio</th><th>Esercizio</th><th>Blocco</th><th>Cat.</th><th>Fattori confondenti</th></tr>
@@ -2681,15 +3148,18 @@ function showData() {
   activeAccountFn = null;
   render(`${warnStorage()}
     <h2>Gestione dei dati (solo su questo dispositivo)</h2>
-    <p class="mut">Schema attuale: v${SCHEMA_VERSION} (chiave <code>${STORAGE_KEY}</code>). Prove: ${db.trials.length} · Sessioni: ${db.sessions.length} · Valutazioni esterne: ${(db.externalAssessments || []).length}.</p>
+    <div class="box">
+      <small><b>Dove sono i dati?</b> Esclusivamente nella memoria locale del browser (<code>localStorage</code>, chiave <code>${STORAGE_KEY}</code>, schema v${SCHEMA_VERSION}). Nessun server, nessun cloud, nessuna telemetria. Esportare crea una copia JSON personale sul tuo dispositivo.</small>
+    </div>
+    <p class="mut">Prove: ${db.trials.length} · Sessioni: ${db.sessions.length} · Valutazioni esterne: ${(db.externalAssessments || []).length}.</p>
     <div class="row">
       ${btn('exp', 'Esporta JSON completo', 'p')}
       ${btn('del', 'Cancella tutto', 'danger')}
     </div>
     <div class="card">
-      <label for="impFile"><b>Importa un backup JSON (v1, v2, v3 o v4):</b></label>
+      <label for="impFile"><b>Importa / ripristina un backup JSON (v1, v2, v3 o v4):</b></label>
       <p><input type="file" id="impFile" accept=".json,application/json"></p>
-      <p class="mut">I dati attuali restano intatti se il file importato non supera la validazione.</p>
+      <p class="mut">Prima di sostituire i dati correnti viene chiesta conferma e salvato un backup locale di sicurezza. Se il file non è valido, nessun dato viene modificato.</p>
     </div>
     <div id="dataMsg"></div>
     <textarea id="jsonOut" rows="8" style="width:100%" readonly hidden aria-label="Anteprima JSON esportato"></textarea>`);
@@ -2703,7 +3173,7 @@ function showData() {
     msgEl.innerHTML = '<div class="box">Backup v4 esportato (include profilo esterno e dati operativi separati).</div>';
   });
   on('[data-a=del]', () => {
-    if (confirm('Cancellare definitivamente tutti i dati di MINDSTEP 0.4.5 su questo dispositivo?')) {
+    if (confirm('Cancellare definitivamente tutti i dati di MINDSTEP 0.5.0 su questo dispositivo?')) {
       db = blankDb(); save(); home();
     }
   });
@@ -2713,7 +3183,24 @@ function showData() {
     try {
       const imported = ExportManager.parseImport(await file.text());
       if (confirm(`Backup valido (${imported.trials.length} prove, ${(imported.externalAssessments || []).length} valutazioni esterne). Sostituire i dati attuali?`)) {
-        db = imported; save(); home();
+        let safetyNote = '';
+        try {
+          if (typeof localStorage !== 'undefined' && (db.trials.length || db.sessions.length || (db.externalAssessments || []).length)) {
+            const bkKey = `mindstep_pre_import_backup_${Date.now()}`;
+            localStorage.setItem(bkKey, ExportManager.stringify(db));
+            safetyNote = ` Backup locale di sicurezza salvato (${bkKey}).`;
+          }
+        } catch (_) {
+          safetyNote = ' Backup preventivo locale non riuscito (spazio esaurito).';
+        }
+        db = imported; save();
+        home();
+        if (safetyNote) {
+          const noteEl = document.createElement('div');
+          noteEl.className = 'box';
+          noteEl.innerHTML = `<small>Ripristino completato.${escHtml(safetyNote)}</small>`;
+          app.prepend(noteEl);
+        }
       }
     } catch (err) {
       msgEl.innerHTML = `<div class="box warn"><b>Importazione annullata:</b> ${escHtml(err.message)}</div>`;
