@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MINDSTEP 0.4.0</title>
+<title>MINDSTEP 0.4.1</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b6e69'/%3E%3Cpath d='M16 44V20l16 14 16-14v24' fill='none' stroke='%23ffffff' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
 :root{
@@ -48,6 +48,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
 nav,.row{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;align-items:center}
 nav button{flex:1 1 auto;text-align:center}
 input[type="checkbox"]{min-height:24px;min-width:24px;width:24px;height:24px;vertical-align:middle;margin-right:6px}
+input[type="file"]{max-width:100%;width:100%}
 .box{background:var(--card);border-left:4px solid var(--acc);padding:10px 12px;margin:10px 0;border-radius:4px}
 .box.warn{background:var(--warn-bg);border-left-color:var(--warn-bd)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px;margin:10px 0}
@@ -59,8 +60,9 @@ input[type="checkbox"]{min-height:24px;min-width:24px;width:24px;height:24px;ver
 .oddgrid button{font-size:1.35rem;padding:8px 0;min-height:48px}
 .tablewrap{width:100%;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
 table{width:100%;border-collapse:collapse;font-size:.84rem;margin:8px 0;table-layout:auto}
-td,th{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left;vertical-align:top;overflow-wrap:anywhere;word-break:break-word}
-th{color:var(--mut);font-weight:600}
+td,th{border-bottom:1px solid var(--line);padding:6px 6px;text-align:left;vertical-align:top}
+td{overflow-wrap:break-word;word-break:normal}
+th{color:var(--mut);font-weight:600;white-space:nowrap;word-break:normal;overflow-wrap:normal}
 .badge{display:inline-block;font-size:.75rem;padding:2px 7px;border-radius:99px;background:var(--acc-soft);color:var(--ink);font-weight:600}
 svg{width:100%;height:auto;background:var(--card);border:1px solid var(--line);border-radius:6px;display:block;margin:6px 0}
 .optgrid{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
@@ -76,7 +78,7 @@ svg{width:100%;height:auto;background:var(--card);border:1px solid var(--line);b
 </head>
 <body>
 <header>
-  <h1>MINDSTEP <span class="ver">0.4.0</span></h1>
+  <h1>MINDSTEP <span class="ver">0.4.1</span></h1>
   <small>Conoscere, allenare e monitorare le proprie prestazioni cognitive. Indicatori sperimentali interni, non clinici.</small>
 </header>
 <nav id="nav" aria-label="Navigazione principale"></nav>
@@ -92,7 +94,7 @@ svg{width:100%;height:auto;background:var(--card);border:1px solid var(--line);b
 const SCHEMA_VERSION = 4;
 const STORAGE_KEY = 'mindstep04';
 const LEGACY_KEYS = ['mindstep03', 'mindstep02', 'mindstep01'];
-const EX_VERSION = '0.4';
+const EX_VERSION = '0.4.1';
 
 const DOMAINS = {
   M: 'Memoria',
@@ -171,22 +173,24 @@ const isNum = x => typeof x === 'number' && Number.isFinite(x);
 const isInt = x => Number.isInteger(x);
 const escHtml = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
-/* Normalizzazione linguistica italiana per words_free:
+/* Normalizzazione linguistica italiana per words_free (P2-2):
  * 1. Unicode NFC -> lowercase -> trim
- * 2. Rimozione punteggiatura ai margini e separatori non alfanumerici
- * 3. Normalizzazione diacritici italiani (à->a, è/é->e, ì/í->i, ò/ó->o, ù/ú->u) via NFD
- * Verificato: nessuna coppia minima nel vocabolario WORDS collassa sulla stessa forma. */
-const normalizeItalianWord = word => String(word ?? '')
-  .normalize('NFC')
-  .toLowerCase()
-  .trim()
-  .replace(/[^\p{L}\p{N}]+/gu, '')
-  .normalize('NFD')
-  .replace(/[\u0300-\u036f]/g, '')
-  .normalize('NFC');
+ * 2. Uniforma apostrofi curvi/dritti (’ ‘ -> ') e separa elisioni italiane in modo coerente
+ * 3. Preserva i diacritici italiani (papa != papà, pero != però)
+ * 4. Alias espliciti non ambigui per digitazione senza accento di voci del vocabolario (es. caffe -> caffè) */
+const ITALIAN_UNACCENTED_ALIASES = { caffe: 'caffè' };
+const normalizeItalianWord = word => {
+  const cleaned = String(word ?? '')
+    .normalize('NFC')
+    .toLowerCase()
+    .trim()
+    .replace(/[^\p{L}\p{N}]+/gu, '');
+  return ITALIAN_UNACCENTED_ALIASES[cleaned] || cleaned;
+};
 
 const normTokens = s => String(s ?? '')
   .normalize('NFC')
+  .replace(/[’‘`´]/g, "'")
   .trim()
   .split(/[\s,;:.!?/\\|()[\]{}"'«»–—-]+/u)
   .map(normalizeItalianWord)
@@ -388,6 +392,9 @@ const ExternalAssessmentManager = {
         notes: String(idx.notes ?? '').trim()
       });
     }
+    if (entry.id !== undefined && entry.id !== null && typeof entry.id !== 'string') {
+      return { ok: false, error: 'Identificativo (id) della valutazione esterna non valido.' };
+    }
     const clean = {
       id: typeof entry.id === 'string' && entry.id.trim() ? entry.id.trim() : `ext_${Date.now()}_${rnd(10000)}`,
       instrument,
@@ -460,6 +467,29 @@ const ExternalAssessmentManager = {
       allWarnings.push(...r.warnings);
     }
     return { entries: validated, warnings: allWarnings };
+  },
+  /* P1-4: Importazione protetta con conferma esplicita prima di sovrascrivere ID esistenti */
+  importEntries(dbObj, entries, confirmOverwriteFn = () => false) {
+    if (!Array.isArray(entries) || !entries.length) {
+      throw new Error('Nessuna valutazione esterna da importare.');
+    }
+    const validated = entries.map(e => {
+      const r = this.validateEntry(e);
+      if (!r.ok) throw new Error(r.error);
+      return r.value;
+    });
+    const existingIds = new Set((dbObj.externalAssessments || []).map(x => x.id));
+    const conflicts = validated.filter(e => existingIds.has(e.id));
+    if (conflicts.length && !confirmOverwriteFn(conflicts)) {
+      return { imported: 0, overwritten: 0, cancelled: true };
+    }
+    let overwritten = 0;
+    for (const entry of validated) {
+      if (existingIds.has(entry.id)) overwritten++;
+      this.upsert(dbObj, entry);
+      existingIds.add(entry.id);
+    }
+    return { imported: validated.length, overwritten, cancelled: false };
   }
 };
 
@@ -1408,13 +1438,18 @@ const StatisticsEngine = {
     };
   },
 
+  isIncompleteSecondary(t) {
+    return Boolean(t && (t.validForAdaptation === false || (t.meta && t.meta.secOm === true)));
+  },
+
   summarize(trials) {
     const legacyCount = trials.filter(t => t.legacyIncompatible).length;
-    const current = trials.filter(t => !t.legacyIncompatible);
+    const secOmittedCount = trials.filter(t => !t.legacyIncompatible && this.isIncompleteSecondary(t)).length;
+    const current = trials.filter(t => !t.legacyIncompatible && !this.isIncompleteSecondary(t));
     const n = current.length;
     if (!n) {
       return {
-        n: 0, legacyCount, sessionsCount: 0, exercisesCount: 0,
+        n: 0, legacyCount, secOmittedCount, sessionsCount: 0, exercisesCount: 0,
         acc: null, accuracyPct: null, omRate: null,
         errors: 0, omissions: 0,
         hits: 0, misses: 0, falseAlarms: 0, correctRejections: 0,
@@ -1426,12 +1461,27 @@ const StatisticsEngine = {
     }
     const sessionsCount = new Set(current.map(t => t.s)).size;
     const exercisesCount = new Set(current.map(t => t.ex)).size;
-    const stream = this.streamMetrics(current);
-    const nonStream = current.filter(t => !(t.outcome === 'hit' || t.outcome === 'miss' || t.outcome === 'fa' || t.outcome === 'cr'));
-    // Se un insieme contiene solo prove stream con entrambe le classi, usa balancedAcc per evitare il bias 70%!
-    const acc = (!nonStream.length && stream.balancedAcc !== null)
-      ? stream.balancedAcc
-      : mean(current.map(t => t.acc));
+    const isStreamOutcome = t => t.outcome === 'hit' || t.outcome === 'miss' || t.outcome === 'fa' || t.outcome === 'cr';
+    const streamTrials = current.filter(isStreamOutcome);
+    const nonStream = current.filter(t => !isStreamOutcome(t));
+    const stream = this.streamMetrics(streamTrials);
+
+    /* P1-1: Combinazione ponderata per numerosità senza doppi conteggi:
+     * - prove stream contribuiscono con stream.balancedAcc (se entrambe le classi presenti)
+     * - prove non-stream contribuiscono con la propria media t.acc */
+    const streamAcc = stream.n
+      ? (stream.balancedAcc !== null ? stream.balancedAcc : mean(streamTrials.map(t => t.acc)))
+      : null;
+    const nonStreamAcc = nonStream.length ? mean(nonStream.map(t => t.acc)) : null;
+    let acc;
+    if (streamAcc !== null && nonStreamAcc !== null) {
+      acc = (streamAcc * stream.n + nonStreamAcc * nonStream.length) / (stream.n + nonStream.length);
+    } else if (streamAcc !== null) {
+      acc = streamAcc;
+    } else {
+      acc = nonStreamAcc;
+    }
+
     const omissions = current.filter(t => t.om).length;
     const errors = current.filter(t => !t.om && t.acc < 1).length;
     const cTimes = this.correctActiveTimes(current);
@@ -1454,8 +1504,8 @@ const StatisticsEngine = {
     }
 
     return {
-      n, legacyCount, sessionsCount, exercisesCount,
-      acc, accuracyPct: Math.round(acc * 100), omRate: omissions / n,
+      n, legacyCount, secOmittedCount, sessionsCount, exercisesCount,
+      acc, accuracyPct: acc !== null ? Math.round(acc * 100) : null, omRate: omissions / n,
       errors, omissions,
       hits: stream.hits, misses: stream.misses, falseAlarms: stream.falseAlarms, correctRejections: stream.correctRejections,
       stream,
@@ -1480,7 +1530,7 @@ const StatisticsEngine = {
 
   sessionBreakdown(trials, sessions) {
     const byId = new Map();
-    for (const t of trials.filter(x => !x.legacyIncompatible)) {
+    for (const t of trials.filter(x => !x.legacyIncompatible && !this.isIncompleteSecondary(x))) {
       if (!byId.has(t.s)) byId.set(t.s, []);
       byId.get(t.s).push(t);
     }
@@ -1516,25 +1566,31 @@ const StatisticsEngine = {
     };
   },
 
+  /* P1-3: Esclude prove con compito secondario omesso (secOm=true) dalle metriche di interferenza e da secMedianMs */
   wordsMetrics(trials) {
-    const free = trials.filter(t => !t.legacyIncompatible && t.ex === 'words_free' && t.meta);
-    const rec = trials.filter(t => !t.legacyIncompatible && t.ex === 'words_rec' && t.meta);
+    const freeAll = trials.filter(t => !t.legacyIncompatible && t.ex === 'words_free' && t.meta);
+    const recAll = trials.filter(t => !t.legacyIncompatible && t.ex === 'words_rec' && t.meta);
+    const free = freeAll.filter(t => !this.isIncompleteSecondary(t));
+    const rec = recAll.filter(t => !this.isIncompleteSecondary(t));
     const orderVals = free.filter(t => isNum(t.meta.orderAcc)).map(t => t.meta.orderAcc);
-    const secAll = [...free, ...rec].filter(t => isNum(t.meta.secAcc));
-    const secOmitted = [...free, ...rec].filter(t => t.meta && t.meta.secOm === true).length;
+    const secCompleted = [...freeAll, ...recAll].filter(t => t.meta && isNum(t.meta.secAcc) && t.meta.secOm !== true);
+    const secTimes = secCompleted.filter(t => isNum(t.meta.secMs)).map(t => t.meta.secMs);
+    const secOmitted = [...freeAll, ...recAll].filter(t => this.isIncompleteSecondary(t)).length;
     return {
       freeCount: free.length,
+      freeTotalHistory: freeAll.length,
       freeAcc: free.length ? mean(free.map(t => t.acc)) : null,
       avgIntrusions: free.length ? Number(mean(free.map(t => t.meta.intrusions || 0)).toFixed(2)) : null,
       avgDuplicates: free.length ? Number(mean(free.map(t => t.meta.duplicates || 0)).toFixed(2)) : null,
       avgOrderAcc: orderVals.length ? mean(orderVals) : null,
       recCount: rec.length,
+      recTotalHistory: recAll.length,
       recBalAcc: rec.length ? mean(rec.map(t => t.acc)) : null,
       avgSens: rec.length ? mean(rec.map(t => t.meta.sensitivity ?? 0)) : null,
       avgSpec: rec.length ? mean(rec.map(t => t.meta.specificity ?? 0)) : null,
-      secCount: secAll.length,
-      secAcc: secAll.length ? mean(secAll.map(t => t.meta.secAcc)) : null,
-      secMedianMs: secAll.length ? Math.round(median(secAll.map(t => t.meta.secMs || 0))) : null,
+      secCount: secCompleted.length,
+      secAcc: secCompleted.length ? mean(secCompleted.map(t => t.meta.secAcc)) : null,
+      secMedianMs: secTimes.length ? Math.round(median(secTimes)) : null,
       secOmitted
     };
   },
@@ -1930,7 +1986,15 @@ function showProfile(editId = null, mode = null) {
     if (!file) return;
     try {
       const res = ExternalAssessmentManager.parseImport(await file.text());
-      for (const entry of res.entries) ExternalAssessmentManager.upsert(db, entry);
+      const out = ExternalAssessmentManager.importEntries(
+        db,
+        res.entries,
+        conflicts => confirm(`Esistono già ${conflicts.length} valutazione/i con lo stesso ID (${conflicts.map(c => c.instrument).join(', ')}). Sovrascrivere i dati esistenti?`)
+      );
+      if (out.cancelled) {
+        document.getElementById('profMsg').innerHTML = '<div class="box">Importazione annullata: nessun dato esistente è stato modificato.</div>';
+        return;
+      }
       BaselineManager.configure(db, 'import', true);
       save();
       showProfile();
@@ -2122,7 +2186,10 @@ function runBlock() {
         detail += `<p class="mut">Sensibilità: ${Math.round(scored.meta.sensitivity * 100)}% · Specificità: ${Math.round(scored.meta.specificity * 100)}% (TP=${scored.meta.tp}, FP=${scored.meta.fp}, FN=${scored.meta.fn}, TN=${scored.meta.tn})</p>`;
       }
       if (midResult) {
-        detail += `<p class="mut">Calcolo intermedio (separato): ${midResult.secOm ? 'omesso (escluso dall’adattamento)' : midResult.secAcc ? 'corretto' : 'errato'} (${fmtSec(midResult.secMs)}).</p>`;
+        detail += `<p class="mut">Calcolo intermedio (separato): ${midResult.secOm ? 'omesso (escluso da statistiche e adattamento)' : midResult.secAcc ? 'corretto' : 'errato'} (${fmtSec(midResult.secMs)}).</p>`;
+      }
+      if (it.rationale) {
+        detail += `<p class="mut"><b>Spiegazione:</b> ${escHtml(it.rationale)}</p>`;
       }
       if (levelNote) detail += `<p class="box">${escHtml(levelNote)}</p>`;
 
@@ -2293,11 +2360,12 @@ function showProgress(banner = '') {
   clearTimers();
   activeAccountFn = null;
   let html = `${warnStorage()}${banner ? `<div class="box">${escHtml(banner)}</div>` : ''}<h2>Progressi (profilo operativo MINDSTEP)</h2>`;
-  if (!db.trials.length) return render(html + '<p class="mut">Ancora nessun dato operativo. Completa almeno una prova.</p>');
+  const ctxSessions = (db.sessions || []).filter(s => isNum(s.q) || isNum(s.f) || isNum(s.c) || s.n === true);
+  if (!db.trials.length && !ctxSessions.length) return render(html + '<p class="mut">Ancora nessun dato operativo. Completa almeno una prova.</p>');
 
   for (const k of Object.keys(ALL_DOMAINS)) {
     const rep = ProgressTracker.domainReport(k, db);
-    if (!rep.summary.n && !rep.summary.legacyCount) continue;
+    if (!rep.summary.n && !rep.summary.legacyCount && !rep.summary.secOmittedCount) continue;
     const s = rep.summary;
     const accVals = rep.bySession.map(x => x.accuracyPct);
     const timeVals = rep.bySession.filter(x => x.medianMs !== null).map(x => Number((x.medianMs / 1000).toFixed(2)));
@@ -2306,6 +2374,7 @@ function showProgress(banner = '') {
     html += `<section class="card">
       <h3>${escHtml(rep.title)} <span class="badge">n = ${s.n}</span></h3>
       ${s.legacyCount ? `<div class="box warn"><small>${s.legacyCount} prove storiche (v0.1/v0.2) conservate ma escluse dalle medie v0.4 perché non equivalenti metodologicamente.</small></div>` : ''}
+      ${s.secOmittedCount ? `<div class="box warn"><small>${s.secOmittedCount} prove con compito secondario omesso conservate nello storico ma escluse da baseline e statistiche di interferenza.</small></div>` : ''}
       ${s.n === 0 ? '<p class="mut">Nessuna prova con metodologia v0.3/v0.4.</p>' : `
       ${rep.comparableWarning ? `<div class="box warn"><small>Livelli diversi (${s.minLv}–${s.maxLv}): non confrontare direttamente senza considerare la difficoltà.</small></div>` : ''}
       ${svgChart('Accuratezza per sessione (%)', accVals, 100, '%')}
@@ -2323,9 +2392,9 @@ function showProgress(banner = '') {
       ${rep.extraStream && rep.extraStream.n ? `<p class="mut"><b>Go/No-Go & Vigilanza:</b> Hit ${rep.extraStream.hits} (${fmtPct(rep.extraStream.hitRate)}) · Miss ${rep.extraStream.misses} · FA ${rep.extraStream.falseAlarms} (${fmtPct(rep.extraStream.faRate)}) · CR ${rep.extraStream.correctRejections} (${fmtPct(rep.extraStream.crRate)}) · Acc. bilanciata ${fmtPct(rep.extraStream.balancedAcc)} · RT Hit ${fmtSec(rep.extraStream.hitMedianMs)}.</p>` : ''}
       <p class="mut">Prima sessione: ${fmtPct(rep.exposure.first.acc)} (n=${rep.exposure.first.n}) · Nuove varianti: ${fmtPct(rep.exposure.newVariant.acc)} (n=${rep.exposure.newVariant.n}) · Ripetute: ${fmtPct(rep.exposure.repeat.acc)} (n=${rep.exposure.repeat.n}).</p>`}`;
 
-    if (rep.extraWords && (rep.extraWords.freeCount || rep.extraWords.recCount)) {
+    if (rep.extraWords && (rep.extraWords.freeCount || rep.extraWords.recCount || rep.extraWords.secOmitted)) {
       const wm = rep.extraWords;
-      html += `<p class="mut"><b>Dettaglio memoria parole:</b> libero ${fmtPct(wm.freeAcc)} (n=${wm.freeCount}, intrusioni medie ${wm.avgIntrusions ?? '–'}, ordine ${fmtPct(wm.avgOrderAcc)}).<br>Riconoscimento ${fmtPct(wm.recBalAcc)} (n=${wm.recCount}, sensibilità ${fmtPct(wm.avgSens)}, specificità ${fmtPct(wm.avgSpec)}).<br>Calcolo intermedio: ${fmtPct(wm.secAcc)} (omessi esclusi dall’adattamento: ${wm.secOmitted}).</p>`;
+      html += `<p class="mut"><b>Dettaglio memoria parole:</b> libero ${fmtPct(wm.freeAcc)} (n=${wm.freeCount}, intrusioni medie ${wm.avgIntrusions ?? '–'}, ordine ${fmtPct(wm.avgOrderAcc)}).<br>Riconoscimento ${fmtPct(wm.recBalAcc)} (n=${wm.recCount}, sensibilità ${fmtPct(wm.avgSens)}, specificità ${fmtPct(wm.avgSpec)}).<br>Calcolo intermedio completato: ${fmtPct(wm.secAcc)} (n=${wm.secCount}, mediana ${fmtSec(wm.secMedianMs)}; omessi esclusi: ${wm.secOmitted}).</p>`;
     }
     if (rep.extraSwitch && (rep.extraSwitch.nSwitch || rep.extraSwitch.nRepeat)) {
       const sw = rep.extraSwitch;
@@ -2333,6 +2402,32 @@ function showProgress(banner = '') {
     }
     html += `</section>`;
   }
+
+  /* P1-2: Ripristino sezione Contesto soggettivo delle sessioni (q, f, c, n) */
+  if (ctxSessions.length) {
+    const sleepVals = ctxSessions.filter(s => isNum(s.q)).map(s => s.q);
+    const fatigueVals = ctxSessions.filter(s => isNum(s.f)).map(s => s.f);
+    const concVals = ctxSessions.filter(s => isNum(s.c)).map(s => s.c);
+    html += `<section class="card">
+      <h3>Contesto soggettivo delle sessioni</h3>
+      <p class="mut">Osservazioni personali raccolte prima delle sessioni (non costituiscono misure cliniche e non modificano i punteggi).</p>
+      ${svgChart('Qualità del sonno (1–5)', sleepVals, 5)}
+      ${svgChart('Stanchezza (1–5)', fatigueVals, 5)}
+      ${svgChart('Concentrazione percepita (1–5)', concVals, 5)}
+      <div class="tablewrap"><table>
+        <tr><th>Data</th><th>Sessione</th><th>Sonno</th><th>Stanchezza</th><th>Concentrazione</th><th>Confusione</th></tr>
+        ${ctxSessions.slice(-10).reverse().map(s => `<tr>
+          <td>${fmtDate(s.s)}</td>
+          <td>${escHtml(s.kind)}</td>
+          <td>${isNum(s.q) ? s.q : '–'}</td>
+          <td>${isNum(s.f) ? s.f : '–'}</td>
+          <td>${isNum(s.c) ? s.c : '–'}</td>
+          <td>${s.n ? 'Sì' : 'No'}</td>
+        </tr>`).join('')}
+      </table></div>
+    </section>`;
+  }
+
   render(html);
 }
 
@@ -2340,7 +2435,7 @@ function showMethod() {
   clearTimers();
   activeAccountFn = null;
   render(`${warnStorage()}
-    <h2>Metodo, classificazione e limiti (0.4.0)</h2>
+    <h2>Metodo, classificazione e limiti (0.4.1)</h2>
     <div class="box">
       <b>Classificazione A / B / C:</b>
       <ul>
@@ -2350,10 +2445,10 @@ function showMethod() {
       </ul>
     </div>
     <h3>Catalogo sintetico (${Object.keys(EX).length} esercizi)</h3>
-    <table>
+    <div class="tablewrap"><table>
       <tr><th>Dominio</th><th>Esercizio</th><th>Blocco</th><th>Cat.</th><th>Fattori confondenti</th></tr>
       ${Object.values(EX).map(e => `<tr><td>${e.dom}</td><td>${escHtml(e.name)}</td><td>${e.size}</td><td>${e.cat}</td><td><small>${escHtml(e.confounders)}</small></td></tr>`).join('')}
-    </table>`);
+    </table></div>`);
 }
 
 function showData() {
@@ -2383,7 +2478,7 @@ function showData() {
     msgEl.innerHTML = '<div class="box">Backup v4 esportato (include profilo esterno e dati operativi separati).</div>';
   });
   on('[data-a=del]', () => {
-    if (confirm('Cancellare definitivamente tutti i dati di MINDSTEP 0.4.0 su questo dispositivo?')) {
+    if (confirm('Cancellare definitivamente tutti i dati di MINDSTEP 0.4.1 su questo dispositivo?')) {
       db = blankDb(); save(); home();
     }
   });
