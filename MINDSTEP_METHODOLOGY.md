@@ -1,4 +1,4 @@
-# MINDSTEP 0.4.2 — Metodologia, integrità statistica e profilo cognitivo iniziale
+# MINDSTEP 0.4.3 — Metodologia, integrità statistica e profilo cognitivo iniziale
 
 ## 1. Classificazione A / B / C
 
@@ -11,12 +11,16 @@
 1. Normalizzazione Unicode `NFC` → minuscolo → rimozione spazi ai margini → unificazione apostrofi tipografici (`’`, `‘`, `ʼ`, `` ` ``, `´` → `'`).
 2. Tokenizzazione su spazi e punteggiatura (`/[\s,;:.!?/\\|()[\]{}"«»–—-]+/u`) **preservando gli apostrofi interni ai token** (es. `"l'albero"` e `"l’albero"` producono entrambi il token `"l'albero"`).
 3. Gli accenti lessicalmente distintivi dell'italiano sono preservati per evitare il collasso di coppie minime (`papa ≠ papà`, `pero ≠ però`, `e ≠ è`, `da ≠ dà`, `si ≠ sì`, `ne ≠ né`).
-4. È prevista una tabella esplicita di varianti ortografiche non ambigue senza accento solo per forme prive di omonimo comune (es. `caffe → caffè`, `perche → perché`, `lunedi → lunedì`, ecc.).
-5. **Elisioni italiane (0.4.2):** esclusivamente nella fase di confronto lessicale di `scoreWordsFree()`, un token che non corrisponde direttamente a un target ma inizia con un articolo/preposizione/dimostrativo eliso riconosciuto (`l'`, `un'`, `d'`, `dell'`, `all'`, `dall'`, `nell'`, `sull'`, `quest'`, `quell'`) viene risolto sul lessema successivo (`"l'albero"` → `"albero"`), senza mai alterare il testo grezzo salvato in `tr.resp` e senza eliminare le parole valide di una sola lettera (`e`, `è`, `a`, `o`).
+4. **Tabella alias senza accento (`ITALIAN_UNACCENTED_ALIASES`, 0.4.3):** mappa esclusivamente `caffe → caffè`, l'unica voce accentata presente nel vocabolario di 120 sostantivi (`WORDS`). Altre parole (es. `perche`, `lunedi`) non vengono alterate automaticamente.
+5. **Elisioni italiane (0.4.2 / 0.4.3):** nella fase di confronto lessicale e tracciamento dei duplicati di `scoreWordsFree()`, un token che inizia con un articolo/preposizione/dimostrativo eliso riconosciuto (`l'`, `un'`, `d'`, `dell'`, `all'`, `dall'`, `nell'`, `sull'`, `quest'`, `quell'`) viene risolto sul lessema successivo (`"l'albero"` → `"albero"`, `"l'amico"` / `"un'amico"` → `"amico"`). In questo modo:
+   - le elisioni dei target vengono riconosciute senza generare false intrusioni `"l"`;
+   - due intrusioni non-target con elisioni diverse dello stesso lessema (es. `"l'amico un'amico"`) sono conteggiate come **1 intrusione + 1 duplicato di intrusione**;
+   - le parole valide di una sola lettera (`e`, `è`, `a`, `o`) e le forme non appartenenti all'elenco dei prefissi elisi (es. `c'è`) restano integre;
+   - il testo grezzo dell'utente in `tr.resp` non viene mai modificato.
 6. Il vocabolario di 120 sostantivi (`WORDS`, incluso `"caffè"`) è verificato automaticamente privo di collisioni dopo normalizzazione.
 7. Duplicati target e duplicati intrusione sono conteggiati separatamente senza attribuire punti multipli.
 
-## 3. Metriche Go/No-Go e Vigilanza (`watch`, `stop`) e domini eterogenei (0.4.2)
+## 3. Metriche Go/No-Go e Vigilanza (`watch`, `stop`), classificazione e domini eterogenei
 
 - Registrazione esplicita di `Hit`, `Miss`, `False Alarm`, `Correct Rejection`.
 - Calcolo separato di:
@@ -26,6 +30,7 @@
   - Accuratezza bilanciata (`0,5 × (hitRate + crRate)`)
   - Discriminazione (`hitRate − faRate`)
 - Strategie sistematicamente passive (`hitRate < 0,50`) o impulsive (`crRate < 0,50`) producono riduzione di livello in `AdaptiveDifficultyEngine` e non possono mai ottenere esito positivo.
+- **Unica fonte di verità e classificazione via `EX[t.ex].isStream` (0.4.3):** `StatisticsEngine.classifyTrial()` classifica ogni prova usando i metadati di `EX` (`legacy`, `sec_omitted`, `invalid_acc`, `unclassifiable`, `stream`, `non_stream`). Una prova appartenente a un esercizio *stream* (`watch`, `stop`) con `outcome` mancante o non valido, oppure con esercizio sconosciuto, viene classificata come `unclassifiable`, esclusa dalle statistiche operative (conteggiata in `unclassifiableCount` preservando il dato grezzo) e **mai** riclassificata come prova *non-stream*. `StatisticsEngine.streamMetrics()` filtra sempre tramite `classifyTrial(t) === 'stream'`, e `ProgressTracker.domainReport()` riutilizza direttamente `summary.stream` per `extraStream`.
 - **Domini eterogenei (0.4.2):** quando un dominio contiene contemporaneamente prove *stream* (valutate con *balanced accuracy* su classi asimmetriche 30%/70%) e prove *non-stream* (valutate con *accuracy* ordinaria), `StatisticsEngine.summarize()` **non inventa una media ponderata unica**: imposta `acc = null`, `accuracyPct = null`, `heterogeneous = true` con spiegazione esplicita (`aggregationNote`), esponendo `metricsByType` e il `byExercise` completo.
 - **Validazione al confine dell'API (0.4.2):** `StatisticsEngine.isValidAcc()` accetta esclusivamente valori `typeof === 'number' && Number.isFinite(v) && v >= 0 && v <= 1`. Nessun clamp silenzioso: i valori anomali (`NaN`, `Infinity`, `< 0`, `> 1`, stringhe, `null`/`undefined`) vengono esclusi dalle statistiche operative e conteggiati in `invalidAccCount` senza cancellare i dati grezzi.
 
@@ -37,10 +42,11 @@
 - `switchCostMs` è dichiarato non disponibile se i campioni corretti sono `< 4` per condizione.
 - **Compito secondario (`wordsMetrics`, 0.4.2):** le prove con interferenza omessa (`secOm === true`) sono escluse dalle metriche operative e dalla baseline; i tempi `secMs` negativi, non numerici o non finiti sono esclusi da `secMedianMs` e conteggiati in `secTimeExcluded` preservando il dato grezzo nello storico.
 
-## 5. Contesto soggettivo, importazione atomica e profilo cognitivo iniziale
+## 5. Contesto soggettivo, importazione atomica, accessibilità e profilo cognitivo iniziale
 
 - **Contesto soggettivo (`showProgress`, 0.4.2):** le sessioni sono ordinate cronologicamente per timestamp effettivo `s.s`; i grafici SVG di sonno (`q`), stanchezza (`f`) e concentrazione (`c`) condividono la stessa sequenza temporale e rappresentano i valori mancanti (`null`) come interruzioni/assenze senza mai sostituirli con `0` o spostare i punti sull'asse X. La confusione mentale (`n`) è riassunta e riportata in tabella come osservazione personale, mai come misura clinica.
 - **Importazione valutazioni esterne (0.4.2):** `ExternalAssessmentManager.importEntries()` verifica preventivamente eventuali ID duplicati interni al batch JSON e blocca atomicamente l'intera importazione elencando gli ID duplicati, senza mai applicare sovrascritture silenziose (*last-write-wins*). I conflitti con ID già presenti nel database mantengono la conferma esplicita dell'utente.
+- **Accessibilità Tabella B (0.4.3):** `.tablebox` visualizza un'indicazione visiva discreta di scorrimento orizzontale (sfumatura sul bordo destro + testo suggerimento) **esclusivamente** quando esiste overflow orizzontale reale (`scrollWidth > clientWidth + scrollLeft + 1`), scomparendo automaticamente al termine dello scorrimento o sui viewport dove tutte le colonne sono già visibili, preservando `tabindex="0"`, `role="region"` e navigazione da tastiera.
 - **A. Profilo storico esterno:** conserva dati originali (strumento, versione, data, età, fonte, punteggio, scala, percentile, IC, note, non disponibile) e segnala eventuali incongruenze per verifica manuale **senza mai modificarle**.
 - **B. Profilo operativo MINDSTEP:** baseline progressiva costruita dagli esercizi (`non_misurato` → `in_costruzione` → `preliminare` → `operativa`).
 - **Mappatura descrittiva WAIS-IV (`AssessmentMapping`):** chiarisce pertinenza e limiti (es. Attenzione non è un singolo indice WAIS-IV; Funzioni esecutive non derivano dal QIT; nessuna conversione numerica; nessun nuovo QI).

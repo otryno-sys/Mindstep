@@ -1,4 +1,4 @@
-# MINDSTEP 0.4.2
+# MINDSTEP 0.4.3
 
 Applicazione personale offline-first per conoscere, allenare e monitorare le proprie prestazioni cognitive su desktop e smartphone Android.
 
@@ -11,8 +11,9 @@ Applicazione personale offline-first per conoscere, allenare e monitorare le pro
 - **Branch `feature/mindstep-0.3-functional-corrections`:** **MINDSTEP 0.3.0** (`5ec5576a6f4addde1f4c55d198c64df5a9f62287`), inalterato.
 - **Branch `feature/mindstep-0.4-cognitive-profile`:** **MINDSTEP 0.4.0** (`c56a3ae39bae5b643a3cbf4666adf26e0e9cc958`), inalterato.
 - **Branch `feature/mindstep-0.4.1-functional-corrections`:** **MINDSTEP 0.4.1** (`f0dbf46e53a8690ccccbb1d3eb544c6966ec85d1`), inalterato.
-- **Branch `feature/mindstep-0.4.2-methodological-integrity`:** **MINDSTEP 0.4.2** — integrità metodologica delle statistiche (nessuna aggregazione forzata su domini eterogenei, validazione `acc` senza clamp silenziosi), blocco atomico duplicati interni nei batch JSON, grafici contesto soggettivo allineati cronologicamente con gap `null` e filtro `secMs >= 0`, Tabella B responsive/accessibile da tastiera, gestione elisioni italiane in `words_free`.
-- **Backup verificabili:** `backups/index-0.1.0.html`, `backups/index-0.2.0.html`, `backups/index-0.3.0.html`, `backups/index-0.4.1.html`.
+- **Branch `feature/mindstep-0.4.2-methodological-integrity`:** **MINDSTEP 0.4.2** (`9f3027b57d7d24b77c6e22a50c3985cb52354602`), inalterato.
+- **Branch `feature/mindstep-0.4.3-consistency-reliability`:** **MINDSTEP 0.4.3** — unica fonte di verità per validazione e classificazione `stream` (`EX[t.ex].isStream`, `classifyTrial`, riuso `summary.stream` in `domainReport`), indicazione visiva condizionale di scroll orizzontale su Tabella B, allineamento documentazione alias linguistici (`caffe → caffè`), tracciamento coerente dei duplicati sulle elisioni non-target in `words_free`.
+- **Backup verificabili:** `backups/index-0.1.0.html`, `backups/index-0.2.0.html`, `backups/index-0.3.0.html`, `backups/index-0.4.1.html`, `backups/index-0.4.2.html`.
 
 ## Avvio e test
 

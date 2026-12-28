@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MINDSTEP 0.4.2</title>
+<title>MINDSTEP 0.4.3</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b6e69'/%3E%3Cpath d='M16 44V20l16 14 16-14v24' fill='none' stroke='%23ffffff' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
 :root{
@@ -58,8 +58,18 @@ input[type="file"]{max-width:100%;width:100%}
 .symgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(30px,1fr));gap:6px;margin:12px 0;text-align:center;font-size:1.35rem;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px}
 .oddgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(52px,1fr));gap:6px;margin:12px 0}
 .oddgrid button{font-size:1.35rem;padding:8px 0;min-height:48px}
+.tablebox{position:relative}
 .tablewrap{width:100%;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
 .tablewrap:focus-visible{outline:2px solid var(--acc);outline-offset:2px;border-radius:4px}
+.tablebox.has-scroll-right::after{
+  content:'';position:absolute;top:0;right:0;bottom:22px;width:24px;pointer-events:none;
+  background:linear-gradient(to right,transparent,var(--bg) 85%);
+}
+.card .tablebox.has-scroll-right::after{
+  background:linear-gradient(to right,transparent,var(--card) 85%);
+}
+.scrollhint{display:none;font-size:.78rem;color:var(--mut);margin:4px 0 0;text-align:right}
+.tablebox.has-scroll-right .scrollhint{display:block}
 table{width:100%;border-collapse:collapse;font-size:.84rem;margin:8px 0;table-layout:auto}
 td,th{border-bottom:1px solid var(--line);padding:6px 6px;text-align:left;vertical-align:top}
 td{overflow-wrap:break-word;word-break:normal}
@@ -83,7 +93,7 @@ svg{width:100%;height:auto;background:var(--card);border:1px solid var(--line);b
 </head>
 <body>
 <header>
-  <h1>MINDSTEP <span class="ver">0.4.2</span></h1>
+  <h1>MINDSTEP <span class="ver">0.4.3</span></h1>
   <small>Conoscere, allenare e monitorare le proprie prestazioni cognitive. Indicatori sperimentali interni, non clinici.</small>
 </header>
 <nav id="nav" aria-label="Navigazione principale"></nav>
@@ -99,7 +109,7 @@ svg{width:100%;height:auto;background:var(--card);border:1px solid var(--line);b
 const SCHEMA_VERSION = 4;
 const STORAGE_KEY = 'mindstep04';
 const LEGACY_KEYS = ['mindstep03', 'mindstep02', 'mindstep01'];
-const EX_VERSION = '0.4.2';
+const EX_VERSION = '0.4.3';
 
 const DOMAINS = {
   M: 'Memoria',
@@ -1027,10 +1037,11 @@ const scoreWordsFree = (targets, response) => {
   const uniqueTokens = [];
   let duplicates = 0, intrusionDuplicates = 0;
   for (const rawTok of rawTokens) {
-    // P2-5: se il token ha un articolo/preposizione eliso (es. l'albero -> albero) e la base è un target,
-    // viene confrontato sulla parola base senza creare un'intrusione artificiale "l".
+    // P2-5 & P3 (AUD-042-04): normalizzazione coerente delle elisioni italiane (es. l'albero -> albero,
+    // l'amico / un'amico -> amico) sia per il confronto target sia per il tracciamento dei duplicati,
+    // preservando parole valide di 1 lettera, coppie minime accentate e il testo grezzo in tr.resp.
     const stripped = stripItalianElision(rawTok);
-    const tok = targetNorm.includes(rawTok) ? rawTok : (targetNorm.includes(stripped) ? stripped : rawTok);
+    const tok = targetNorm.includes(rawTok) ? rawTok : stripped;
     if (seen.has(tok)) {
       duplicates++;
       if (!targetNorm.includes(tok)) intrusionDuplicates++;
@@ -1445,9 +1456,40 @@ const StatisticsEngine = {
       .map(t => t.ms);
   },
 
-  /* P0-2: Metriche complete per watch e stop (sensibilità, specificità, balancedAcc, discriminazione) */
+  isIncompleteSecondary(t) {
+    return Boolean(t && (t.validForAdaptation === false || (t.meta && t.meta.secOm === true)));
+  },
+
+  /* P2-1: Validazione rigorosa di acc al confine API (solo numero finito in [0, 1], zero clamp silenziosi) */
+  isValidAcc(x) {
+    return typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= 1;
+  },
+
+  /* P3 (AUD-042-05): Classificazione basata sui metadati EX[t.ex] — nessuna riclassificazione silenziosa */
+  isKnownExercise(t) {
+    return Boolean(t && typeof t.ex === 'string' && Object.prototype.hasOwnProperty.call(EX, t.ex));
+  },
+  isStreamExercise(t) {
+    return Boolean(this.isKnownExercise(t) && EX[t.ex].isStream);
+  },
+  isValidStreamOutcome(t) {
+    return Boolean(t && (t.outcome === 'hit' || t.outcome === 'miss' || t.outcome === 'fa' || t.outcome === 'cr'));
+  },
+  classifyTrial(t) {
+    if (!t || typeof t !== 'object') return 'unclassifiable';
+    if (t.legacyIncompatible) return 'legacy';
+    if (this.isIncompleteSecondary(t)) return 'sec_omitted';
+    if (!this.isKnownExercise(t)) return 'unclassifiable';
+    if (!this.isValidAcc(t.acc)) return 'invalid_acc';
+    if (this.isStreamExercise(t)) {
+      return this.isValidStreamOutcome(t) ? 'stream' : 'unclassifiable';
+    }
+    return 'non_stream';
+  },
+
+  /* P0-2 & P2 (AUD-042-01): Metriche complete per watch e stop — valida sempre tramite classifyTrial */
   streamMetrics(trials) {
-    const st = trials.filter(t => !t.legacyIncompatible && (t.outcome === 'hit' || t.outcome === 'miss' || t.outcome === 'fa' || t.outcome === 'cr'));
+    const st = trials.filter(t => this.classifyTrial(t) === 'stream');
     const hits = st.filter(t => t.outcome === 'hit').length;
     const misses = st.filter(t => t.outcome === 'miss').length;
     const falseAlarms = st.filter(t => t.outcome === 'fa').length;
@@ -1473,21 +1515,19 @@ const StatisticsEngine = {
     };
   },
 
-  isIncompleteSecondary(t) {
-    return Boolean(t && (t.validForAdaptation === false || (t.meta && t.meta.secOm === true)));
-  },
-
-  /* P2-1: Validazione rigorosa di acc al confine API (solo numero finito in [0, 1], zero clamp silenziosi) */
-  isValidAcc(x) {
-    return typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= 1;
-  },
-
   summarize(trials) {
-    const legacyCount = trials.filter(t => t && t.legacyIncompatible).length;
-    const secOmittedCount = trials.filter(t => t && !t.legacyIncompatible && this.isIncompleteSecondary(t)).length;
-    const eligible = trials.filter(t => t && !t.legacyIncompatible && !this.isIncompleteSecondary(t));
-    const invalidAccCount = eligible.filter(t => !this.isValidAcc(t.acc)).length;
-    const current = eligible.filter(t => this.isValidAcc(t.acc));
+    let legacyCount = 0, secOmittedCount = 0, invalidAccCount = 0, unclassifiableCount = 0;
+    const streamTrials = [], nonStream = [];
+    for (const t of trials) {
+      const cls = this.classifyTrial(t);
+      if (cls === 'legacy') legacyCount++;
+      else if (cls === 'sec_omitted') secOmittedCount++;
+      else if (cls === 'invalid_acc') invalidAccCount++;
+      else if (cls === 'unclassifiable') unclassifiableCount++;
+      else if (cls === 'stream') streamTrials.push(t);
+      else if (cls === 'non_stream') nonStream.push(t);
+    }
+    const current = [...streamTrials, ...nonStream];
     const n = current.length;
     const emptyMetricsByType = {
       stream: { n: 0, acc: null, pct: null, metricType: 'balanced_accuracy', insufficient: true },
@@ -1495,7 +1535,7 @@ const StatisticsEngine = {
     };
     if (!n) {
       return {
-        n: 0, legacyCount, secOmittedCount, invalidAccCount, sessionsCount: 0, exercisesCount: 0,
+        n: 0, legacyCount, secOmittedCount, invalidAccCount, unclassifiableCount, sessionsCount: 0, exercisesCount: 0,
         acc: null, accuracyPct: null, metricType: null, heterogeneous: false, aggregationNote: null,
         metricsByType: emptyMetricsByType, byExercise: [],
         omRate: null, errors: 0, omissions: 0,
@@ -1508,22 +1548,19 @@ const StatisticsEngine = {
     }
     const sessionsCount = new Set(current.map(t => t.s)).size;
     const exercisesCount = new Set(current.map(t => t.ex)).size;
-    const isStreamOutcome = t => t.outcome === 'hit' || t.outcome === 'miss' || t.outcome === 'fa' || t.outcome === 'cr';
-    const streamTrials = current.filter(isStreamOutcome);
-    const nonStream = current.filter(t => !isStreamOutcome(t));
     const stream = this.streamMetrics(streamTrials);
 
-    /* P2-1: Breakdown esplicito per singolo esercizio (nessuna fusione opaca tra scale diverse) */
+    /* P2-1 & P3 (AUD-042-05): Breakdown esplicito per esercizio usando EX[exId].isStream */
     const exGroups = new Map();
-    for (const t of trials.filter(x => x && !x.legacyIncompatible)) {
+    for (const t of trials.filter(x => x && !x.legacyIncompatible && this.isKnownExercise(x))) {
       if (!exGroups.has(t.ex)) exGroups.set(t.ex, []);
       exGroups.get(t.ex).push(t);
     }
     const byExercise = [...exGroups.entries()].map(([exId, allEx]) => {
-      const validEx = allEx.filter(t => !this.isIncompleteSecondary(t) && this.isValidAcc(t.acc));
+      const isStr = Boolean(EX[exId] && EX[exId].isStream);
+      const validEx = allEx.filter(t => this.classifyTrial(t) === (isStr ? 'stream' : 'non_stream'));
       const excludedCount = allEx.length - validEx.length;
-      const isStr = validEx.length > 0 && validEx.every(isStreamOutcome);
-      let exAcc = null, metricType = 'accuracy';
+      let exAcc = null, metricType = isStr ? 'balanced_accuracy' : 'accuracy';
       if (isStr) {
         const sm = this.streamMetrics(validEx);
         exAcc = sm.balancedAcc;
@@ -1601,7 +1638,7 @@ const StatisticsEngine = {
     }
 
     return {
-      n, legacyCount, secOmittedCount, invalidAccCount, sessionsCount, exercisesCount,
+      n, legacyCount, secOmittedCount, invalidAccCount, unclassifiableCount, sessionsCount, exercisesCount,
       acc, accuracyPct: acc !== null ? Math.round(acc * 100) : null,
       metricType, heterogeneous, aggregationNote,
       metricsByType, byExercise,
@@ -1870,7 +1907,8 @@ const ProgressTracker = {
     const exposure = StatisticsEngine.compareExposures(trials);
     const extraWords = domKey === 'M' ? StatisticsEngine.wordsMetrics(trials) : null;
     const extraSwitch = domKey === 'E' ? StatisticsEngine.switchMetrics(trials) : null;
-    const extraStream = (domKey === 'A' || domKey === 'E') ? StatisticsEngine.streamMetrics(trials) : null;
+    /* P2 (AUD-042-01): Riusa summary.stream (unica fonte di verità validata) */
+    const extraStream = (domKey === 'A' || domKey === 'E') ? summary.stream : null;
     return { domKey, title: ALL_DOMAINS[domKey], summary, bySession, exposure, extraWords, extraSwitch, extraStream, comparableWarning: summary.levelWarning };
   }
 };
@@ -1900,7 +1938,29 @@ let activeAccountFn = null;
 
 const clearTimers = () => { timers.forEach(clearTimeout); timers = []; live = false; };
 const later = (fn, ms) => { const id = setTimeout(fn, ms); timers.push(id); return id; };
-const render = html => { app.innerHTML = html; };
+/* P2 (AUD-042-02): Indicazione visiva condizionale dello scorrimento orizzontale solo quando esiste overflow reale */
+const updateTableBox = box => {
+  const wrap = box.querySelector('.tablewrap');
+  if (!wrap) return;
+  const canScrollRight = (wrap.scrollWidth - wrap.clientWidth - wrap.scrollLeft) > 1;
+  box.classList.toggle('has-scroll-right', canScrollRight);
+};
+const syncTableScrollHints = () => {
+  app.querySelectorAll('.tablebox').forEach(box => {
+    const wrap = box.querySelector('.tablewrap');
+    if (wrap && !wrap.dataset.scrollBound) {
+      wrap.dataset.scrollBound = '1';
+      wrap.addEventListener('scroll', () => updateTableBox(box), { passive: true });
+    }
+    updateTableBox(box);
+  });
+};
+if (typeof window !== 'undefined') window.addEventListener('resize', syncTableScrollHints, { passive: true });
+const render = html => {
+  app.innerHTML = html;
+  syncTableScrollHints();
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(syncTableScrollHints);
+};
 const on = (sel, fn) => app.querySelectorAll(sel).forEach(el => { el.onclick = () => fn(el); });
 const btn = (action, label, cls = '') => `<button type="button" class="${cls}" data-a="${action}">${label}</button>`;
 const fmtDate = ts => new Date(ts).toLocaleDateString('it-IT');
@@ -2086,16 +2146,19 @@ function showProfile(editId = null, mode = null) {
     <div class="box"><small><b>Limiti della mappatura descrittiva:</b> ${AssessmentMapping.domainContextNotes().join(' ')}</small></div>
 
     <h2>B. Profilo operativo MINDSTEP (baseline progressiva)</h2>
-    <div class="tablewrap" tabindex="0" role="region" aria-label="Profilo operativo MINDSTEP"><table class="tcompact">
-      <tr><th>Dominio</th><th>Stato</th><th>Acc.</th><th>Mediana</th></tr>
-      ${Object.entries(DOMAINS).map(([k, name]) => {
-        const op = snap.operationalProfile[k];
-        const accLabel = op.stats.heterogeneous
-          ? '<small>Separato</small>'
-          : op.stats.accuracyPct !== null ? `${op.stats.accuracyPct}%` : '–';
-        return `<tr><td>${escHtml(name)}</td><td><small>${escHtml(op.label)}</small></td><td>${accLabel}</td><td>${fmtSec(op.stats.medianMs)}</td></tr>`;
-      }).join('')}
-    </table></div>`);
+    <div class="tablebox">
+      <div class="tablewrap" tabindex="0" role="region" aria-label="Profilo operativo MINDSTEP"><table class="tcompact">
+        <tr><th>Dominio</th><th>Stato</th><th>Acc.</th><th>Mediana</th></tr>
+        ${Object.entries(DOMAINS).map(([k, name]) => {
+          const op = snap.operationalProfile[k];
+          const accLabel = op.stats.heterogeneous
+            ? '<small>Separato</small>'
+            : op.stats.accuracyPct !== null ? `${op.stats.accuracyPct}%` : '–';
+          return `<tr><td>${escHtml(name)}</td><td><small>${escHtml(op.label)}</small></td><td>${accLabel}</td><td>${fmtSec(op.stats.medianMs)}</td></tr>`;
+        }).join('')}
+      </table></div>
+      <p class="scrollhint" aria-hidden="true">Scorri orizzontalmente per tutte le colonne →</p>
+    </div>`);
 
   on('[data-a=newManual]', () => showProfile(null, 'manual'));
   on('[data-a=directNoData]', () => { BaselineManager.configure(db, 'direct_no_data', true); save(); home(); });
@@ -2502,7 +2565,7 @@ function showProgress(banner = '') {
 
   for (const k of Object.keys(ALL_DOMAINS)) {
     const rep = ProgressTracker.domainReport(k, db);
-    if (!rep.summary.n && !rep.summary.legacyCount && !rep.summary.secOmittedCount && !rep.summary.invalidAccCount) continue;
+    if (!rep.summary.n && !rep.summary.legacyCount && !rep.summary.secOmittedCount && !rep.summary.invalidAccCount && !rep.summary.unclassifiableCount) continue;
     const s = rep.summary;
     const accVals = rep.bySession.map(x => x.accuracyPct);
     const timeVals = rep.bySession.map(x => x.medianMs !== null ? Number((x.medianMs / 1000).toFixed(2)) : null);
@@ -2519,6 +2582,7 @@ function showProgress(banner = '') {
       ${s.legacyCount ? `<div class="box warn"><small>${s.legacyCount} prove storiche (v0.1/v0.2) conservate ma escluse dalle medie correnti perché non equivalenti metodologicamente.</small></div>` : ''}
       ${s.secOmittedCount ? `<div class="box warn"><small>${s.secOmittedCount} prove con compito secondario omesso conservate nello storico ma escluse da baseline e statistiche di interferenza.</small></div>` : ''}
       ${s.invalidAccCount ? `<div class="box warn"><small>${s.invalidAccCount} prove con valori di accuratezza non validi escluse dalle statistiche (dati grezzi conservati).</small></div>` : ''}
+      ${s.unclassifiableCount ? `<div class="box warn"><small>${s.unclassifiableCount} prove non classificabili (esercizio sconosciuto o esito stream mancante/non valido) escluse dalle statistiche (dati grezzi conservati).</small></div>` : ''}
       ${s.aggregationNote ? `<div class="box"><small>${escHtml(s.aggregationNote)}</small></div>` : ''}
       ${s.n === 0 ? '<p class="mut">Nessuna prova operativa valida in questo dominio.</p>' : `
       ${rep.comparableWarning ? `<div class="box warn"><small>Livelli diversi (${s.minLv}–${s.maxLv}): non confrontare direttamente senza considerare la difficoltà.</small></div>` : ''}
@@ -2590,7 +2654,7 @@ function showMethod() {
   clearTimers();
   activeAccountFn = null;
   render(`${warnStorage()}
-    <h2>Metodo, classificazione e limiti (0.4.2)</h2>
+    <h2>Metodo, classificazione e limiti (0.4.3)</h2>
     <div class="box">
       <b>Classificazione A / B / C:</b>
       <ul>
@@ -2633,7 +2697,7 @@ function showData() {
     msgEl.innerHTML = '<div class="box">Backup v4 esportato (include profilo esterno e dati operativi separati).</div>';
   });
   on('[data-a=del]', () => {
-    if (confirm('Cancellare definitivamente tutti i dati di MINDSTEP 0.4.2 su questo dispositivo?')) {
+    if (confirm('Cancellare definitivamente tutti i dati di MINDSTEP 0.4.3 su questo dispositivo?')) {
       db = blankDb(); save(); home();
     }
   });

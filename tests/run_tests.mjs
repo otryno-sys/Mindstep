@@ -600,6 +600,132 @@ runTest('0.4.2 P1-2/P2-3/Switch 10k (seed 9999)/Privacy statica', () => {
   }
 });
 
+/* 15. 0.4.3 AUD-042-01: ProgressTracker.domainReport e streamMetrics — unica fonte di verità */
+runTest('0.4.3 AUD-042-01: domainReport.extraStream coerente con summary.stream su acc invalidi', () => {
+  const db = blankDb();
+  const validWatch = [
+    ...Array.from({ length: 2 }, () => ({ s: 1, ex: 'watch', dom: 'A', lv: 2, acc: 1, ms: 420, om: false, outcome: 'hit', validForAdaptation: true, legacyIncompatible: false })),
+    ...Array.from({ length: 2 }, () => ({ s: 1, ex: 'watch', dom: 'A', lv: 2, acc: 0, ms: null, om: true, outcome: 'miss', validForAdaptation: true, legacyIncompatible: false })),
+    ...Array.from({ length: 4 }, () => ({ s: 1, ex: 'watch', dom: 'A', lv: 2, acc: 1, ms: null, om: false, outcome: 'cr', validForAdaptation: true, legacyIncompatible: false }))
+  ];
+  const invalidWatch = [
+    { s: 1, ex: 'watch', dom: 'A', lv: 2, acc: 1.5, ms: 120, om: false, outcome: 'hit', validForAdaptation: true, legacyIncompatible: false },
+    { s: 1, ex: 'watch', dom: 'A', lv: 2, acc: NaN, ms: 130, om: false, outcome: 'hit', validForAdaptation: true, legacyIncompatible: false }
+  ];
+  db.trials = [...validWatch, ...invalidWatch];
+  db.sessions = [{ s: 1, kind: 'allenamento', complete: true }];
+
+  const rep = ProgressTracker.domainReport('A', db);
+  assert.equal(rep.summary.n, 8);
+  assert.equal(rep.summary.invalidAccCount, 2);
+  assert.equal(rep.summary.stream.n, 8);
+  assert.equal(rep.summary.stream.hits, 2);
+  assert.equal(rep.summary.stream.misses, 2);
+  assert.equal(rep.summary.stream.correctRejections, 4);
+  assert.deepEqual(rep.extraStream, rep.summary.stream, 'extraStream deve coincidere con summary.stream');
+  const directSm = StatisticsEngine.streamMetrics(db.trials);
+  assert.equal(directSm.n, 8);
+  assert.equal(directSm.hits, 2);
+  // Dati grezzi preservati
+  assert.equal(db.trials.length, 10);
+
+  // Caso misto (eterogeneo) con trial invalidi in watch e find
+  db.trials.push(
+    { s: 1, ex: 'find', dom: 'A', lv: 2, acc: 1, ms: 900, om: false, outcome: 'ok', validForAdaptation: true, legacyIncompatible: false },
+    { s: 1, ex: 'find', dom: 'A', lv: 2, acc: -0.5, ms: 900, om: false, outcome: 'err', validForAdaptation: true, legacyIncompatible: false }
+  );
+  const mixRep = ProgressTracker.domainReport('A', db);
+  assert.equal(mixRep.summary.heterogeneous, true);
+  assert.equal(mixRep.summary.acc, null);
+  assert.equal(mixRep.summary.invalidAccCount, 3);
+  assert.deepEqual(mixRep.extraStream, mixRep.summary.stream);
+  assert.equal(mixRep.extraStream.n, 8);
+});
+
+/* 16. 0.4.3 AUD-042-03 & AUD-042-04: Alias coerenti con doc e duplicati su elisioni non-target */
+runTest('0.4.3 AUD-042-03/04: alias caffe-only e duplicati elisioni non-target', () => {
+  // AUD-042-03: solo caffe -> caffè (unica voce accentata in WORDS); nessuna espansione non motivata
+  assert.equal(normalizeItalianWord('caffe'), 'caffè');
+  assert.equal(normalizeItalianWord('perche'), 'perche');
+  assert.equal(normalizeItalianWord('lunedi'), 'lunedi');
+  assert.notEqual(normalizeItalianWord('papa'), normalizeItalianWord('papà'));
+  assert.notEqual(normalizeItalianWord('pero'), normalizeItalianWord('però'));
+
+  // AUD-042-04: "l'amico un'amico" con target ['casa'] -> 1 intrusione + 1 duplicato intrusione
+  const rNonTarget = ExerciseEngine.score({ type: 'words_free', targets: ['casa'] }, "l'amico un'amico");
+  assert.equal(rNonTarget.meta.hits, 0);
+  assert.equal(rNonTarget.meta.intrusions, 1);
+  assert.equal(rNonTarget.meta.duplicates, 1);
+  assert.equal(rNonTarget.meta.intrusionDuplicates, 1);
+
+  // Apostrofo curvo e diritto equivalenti anche per intrusioni
+  const rCurly = ExerciseEngine.score({ type: 'words_free', targets: ['casa'] }, "l’amico l'amico amico");
+  assert.equal(rCurly.meta.intrusions, 1);
+  assert.equal(rCurly.meta.duplicates, 2);
+  assert.equal(rCurly.meta.intrusionDuplicates, 2);
+
+  // Target con elisione + duplicato
+  const rTarget = ExerciseEngine.score({ type: 'words_free', targets: ['albero'] }, "l'albero l’albero albero");
+  assert.equal(rTarget.acc, 1);
+  assert.equal(rTarget.meta.hits, 1);
+  assert.equal(rTarget.meta.intrusions, 0);
+  assert.equal(rTarget.meta.duplicates, 2);
+  assert.equal(rTarget.meta.intrusionDuplicates, 0);
+
+  // Parole di 1 lettera e apostrofi non elisi preservati
+  const rOneLetter = ExerciseEngine.score({ type: 'words_free', targets: ['casa'] }, "e è a o c'è");
+  assert.equal(rOneLetter.meta.intrusions, 5);
+  assert.equal(rOneLetter.meta.duplicates, 0);
+});
+
+/* 17. 0.4.3 AUD-042-05: Identificazione stream tramite EX[t.ex].isStream e gestione non classificabili */
+runTest('0.4.3 AUD-042-05: classificazione stream via EX.isStream, outcome mancanti/invalidi e sconosciuti', () => {
+  const mk = (overrides) => ({ s: 1, ex: 'watch', dom: 'A', lv: 2, acc: 1, ms: 400, om: false, outcome: 'hit', validForAdaptation: true, legacyIncompatible: false, ...overrides });
+
+  assert.equal(StatisticsEngine.classifyTrial(mk({ outcome: 'hit' })), 'stream');
+  assert.equal(StatisticsEngine.classifyTrial(mk({ outcome: 'miss', acc: 0, om: true })), 'stream');
+  assert.equal(StatisticsEngine.classifyTrial(mk({ outcome: 'fa', acc: 0 })), 'stream');
+  assert.equal(StatisticsEngine.classifyTrial(mk({ outcome: 'cr', ms: null })), 'stream');
+  assert.equal(StatisticsEngine.classifyTrial(mk({ outcome: undefined })), 'unclassifiable');
+  assert.equal(StatisticsEngine.classifyTrial(mk({ outcome: 'ok' })), 'unclassifiable');
+  assert.equal(StatisticsEngine.classifyTrial(mk({ ex: 'find', outcome: 'ok' })), 'non_stream');
+  assert.equal(StatisticsEngine.classifyTrial(mk({ ex: 'esercizio_inesistente', outcome: 'ok' })), 'unclassifiable');
+  assert.equal(StatisticsEngine.classifyTrial({ s: 1, ex: 'watch', legacyIncompatible: true }), 'legacy');
+
+  // Un trial watch con outcome mancante o 'ok' NON deve mai essere riclassificato come non-stream
+  const badWatchTrials = [
+    mk({ outcome: 'hit' }),
+    mk({ outcome: 'cr', ms: null }),
+    mk({ outcome: undefined }),
+    mk({ outcome: 'ok' }),
+    mk({ ex: 'unknown_ex', outcome: 'ok' }),
+    { s: 1, ex: 'watch', legacyIncompatible: true }
+  ];
+  const sum = StatisticsEngine.summarize(badWatchTrials);
+  assert.equal(sum.n, 2, 'Solo i 2 trial watch con outcome stream valido entrano nelle statistiche');
+  assert.equal(sum.heterogeneous, false, 'Non deve risultare eterogeneo per riclassificazione errata');
+  assert.equal(sum.metricsByType.nonStream.n, 0, 'Nessun watch con outcome invalido deve finire in nonStream');
+  assert.equal(sum.metricsByType.stream.n, 2);
+  assert.equal(sum.unclassifiableCount, 3);
+  assert.equal(sum.legacyCount, 1);
+  assert.equal(sum.byExercise.length, 1);
+  assert.equal(sum.byExercise[0].ex, 'watch');
+  assert.equal(sum.byExercise[0].n, 2);
+  assert.equal(sum.byExercise[0].excludedCount, 2);
+  // Dati grezzi intatti
+  assert.equal(badWatchTrials[2].outcome, undefined);
+  assert.equal(badWatchTrials[3].outcome, 'ok');
+});
+
+/* 18. 0.4.3 AUD-042-02: Presenza strutturale indicatore condizionale di scroll su Tabella B */
+runTest('0.4.3 AUD-042-02: markup e logica condizionale indicatore scroll Tabella B', () => {
+  assert.ok(html.includes('class="tablebox"'));
+  assert.ok(html.includes('.tablebox.has-scroll-right'));
+  assert.ok(html.includes('class="scrollhint"'));
+  assert.ok(html.includes('syncTableScrollHints'));
+  assert.ok(html.includes('tabindex="0" role="region" aria-label="Profilo operativo MINDSTEP"'));
+});
+
 const passed = results.filter(r => r.ok).length;
 const failed = results.filter(r => !r.ok).length;
 console.log(`\nTOTALE: ${passed} superati, ${failed} falliti.`);
