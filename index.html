@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MINDSTEP 0.4.4</title>
+<title>MINDSTEP 0.4.5</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b6e69'/%3E%3Cpath d='M16 44V20l16 14 16-14v24' fill='none' stroke='%23ffffff' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
 :root{
@@ -93,7 +93,7 @@ svg{width:100%;height:auto;background:var(--card);border:1px solid var(--line);b
 </head>
 <body>
 <header>
-  <h1>MINDSTEP <span class="ver">0.4.4</span></h1>
+  <h1>MINDSTEP <span class="ver">0.4.5</span></h1>
   <small>Conoscere, allenare e monitorare le proprie prestazioni cognitive. Indicatori sperimentali interni, non clinici.</small>
 </header>
 <nav id="nav" aria-label="Navigazione principale"></nav>
@@ -109,7 +109,7 @@ svg{width:100%;height:auto;background:var(--card);border:1px solid var(--line);b
 const SCHEMA_VERSION = 4;
 const STORAGE_KEY = 'mindstep04';
 const LEGACY_KEYS = ['mindstep03', 'mindstep02', 'mindstep01'];
-const EX_VERSION = '0.4.4';
+const EX_VERSION = '0.4.5';
 
 const DOMAINS = {
   M: 'Memoria',
@@ -1769,17 +1769,11 @@ const AdaptiveDifficultyEngine = {
       prev: st.prev || null
     } : this.initialState();
 
-    // P1-8 & AUD-043-01: Escludi prove secondarie omesse, acc non validi e prove non classificabili
+    // P1-8, AUD-043-01 & AUD-044-01: Ogni trial passa sempre da StatisticsEngine.classifyTrial(t) (nessun fallback permissivo)
     const eligible = Array.isArray(block)
       ? block.filter(t => {
-          if (!t || typeof t !== 'object') return false;
-          if (t.ex !== undefined) {
-            const cls = StatisticsEngine.classifyTrial(t);
-            return cls === 'stream' || cls === 'non_stream';
-          }
-          return !t.legacyIncompatible && !StatisticsEngine.isIncompleteSecondary(t) &&
-            StatisticsEngine.isValidAcc(t.acc) &&
-            (StatisticsEngine.isValidStreamOutcome(t) || StatisticsEngine.isValidNonStreamOutcome(t));
+          const cls = StatisticsEngine.classifyTrial(t);
+          return cls === 'stream' || cls === 'non_stream';
         })
       : [];
 
@@ -1787,7 +1781,7 @@ const AdaptiveDifficultyEngine = {
       return { ...base, reason: 'stabile_prove_insufficienti' };
     }
 
-    const isStreamBlock = eligible.every(t => t.outcome === 'hit' || t.outcome === 'miss' || t.outcome === 'fa' || t.outcome === 'cr');
+    const isStreamBlock = eligible.every(t => StatisticsEngine.classifyTrial(t) === 'stream');
     const cTimes = StatisticsEngine.correctActiveTimes(eligible);
     const medMs = cTimes.length ? Math.round(median(cTimes)) : null;
     const iqrMs = cTimes.length >= 2 ? iqr(cTimes) : 0;
@@ -2594,7 +2588,7 @@ function showProgress(banner = '') {
       ${s.legacyCount ? `<div class="box warn"><small>${s.legacyCount} prove storiche (v0.1/v0.2) conservate ma escluse dalle medie correnti perché non equivalenti metodologicamente.</small></div>` : ''}
       ${s.secOmittedCount ? `<div class="box warn"><small>${s.secOmittedCount} prove con compito secondario omesso conservate nello storico ma escluse da baseline e statistiche di interferenza.</small></div>` : ''}
       ${s.invalidAccCount ? `<div class="box warn"><small>${s.invalidAccCount} prove con valori di accuratezza non validi escluse dalle statistiche (dati grezzi conservati).</small></div>` : ''}
-      ${s.unclassifiableCount ? `<div class="box warn"><small>${s.unclassifiableCount} prove non classificabili (esercizio sconosciuto o esito stream mancante/non valido) escluse dalle statistiche (dati grezzi conservati).</small></div>` : ''}
+      ${s.unclassifiableCount ? `<div class="box warn"><small>${s.unclassifiableCount} prove non classificabili (esercizio sconosciuto o esito mancante/incompatibile) escluse dalle statistiche (dati grezzi conservati).</small></div>` : ''}
       ${s.aggregationNote ? `<div class="box"><small>${escHtml(s.aggregationNote)}</small></div>` : ''}
       ${s.n === 0 ? '<p class="mut">Nessuna prova operativa valida in questo dominio.</p>' : `
       ${rep.comparableWarning ? `<div class="box warn"><small>Livelli diversi (${s.minLv}–${s.maxLv}): non confrontare direttamente senza considerare la difficoltà.</small></div>` : ''}
@@ -2666,7 +2660,7 @@ function showMethod() {
   clearTimers();
   activeAccountFn = null;
   render(`${warnStorage()}
-    <h2>Metodo, classificazione e limiti (0.4.4)</h2>
+    <h2>Metodo, classificazione e limiti (0.4.5)</h2>
     <div class="box">
       <b>Classificazione A / B / C:</b>
       <ul>
@@ -2709,7 +2703,7 @@ function showData() {
     msgEl.innerHTML = '<div class="box">Backup v4 esportato (include profilo esterno e dati operativi separati).</div>';
   });
   on('[data-a=del]', () => {
-    if (confirm('Cancellare definitivamente tutti i dati di MINDSTEP 0.4.4 su questo dispositivo?')) {
+    if (confirm('Cancellare definitivamente tutti i dati di MINDSTEP 0.4.5 su questo dispositivo?')) {
       db = blankDb(); save(); home();
     }
   });

@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import vm from 'node:vm';
 import assert from 'node:assert/strict';
 
 const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -175,7 +176,7 @@ runTest('P0-4: separazione tempi corretti/errati, switchCost +180ms resistente a
   assert.equal(median([10, 2, 8]), 8);
   assert.equal(median([10, 2, 8, 4]), 6);
   assert.equal(iqr([10, 20, 30, 40, 50]), 20);
-  const slowOk = Array.from({ length: 4 }, () => ({ acc: 1, ms: 15000, om: false, outcome: 'ok' }));
+  const slowOk = Array.from({ length: 4 }, () => ({ ex: 'seq', acc: 1, ms: 15000, om: false, outcome: 'ok' }));
   let st = AdaptiveDifficultyEngine.initialState();
   st = AdaptiveDifficultyEngine.update(st, slowOk);
   st = AdaptiveDifficultyEngine.update(st, slowOk);
@@ -319,17 +320,17 @@ runTest('P1-7: tErr tutti i 6 scenari hanno soluzione unica e non ambigua', () =
 runTest('P1-8: compito secondario omesso (secOm=true) escluso dall’adattamento', () => {
   let st = AdaptiveDifficultyEngine.initialState();
   const blkWithSecOm = [
-    { acc: 1, ms: 3000, om: false, outcome: 'ok', validForAdaptation: false, meta: { secOm: true } },
-    { acc: 1, ms: 3000, om: false, outcome: 'ok', validForAdaptation: true, meta: { secOm: false } },
-    { acc: 1, ms: 3000, om: false, outcome: 'ok', validForAdaptation: true, meta: { secOm: false } },
-    { acc: 1, ms: 3000, om: false, outcome: 'ok', validForAdaptation: true, meta: { secOm: false } }
+    { ex: 'words_free', acc: 1, ms: 3000, om: false, outcome: 'ok', validForAdaptation: false, meta: { secOm: true } },
+    { ex: 'words_free', acc: 1, ms: 3000, om: false, outcome: 'ok', validForAdaptation: true, meta: { secOm: false } },
+    { ex: 'words_free', acc: 1, ms: 3000, om: false, outcome: 'ok', validForAdaptation: true, meta: { secOm: false } },
+    { ex: 'words_free', acc: 1, ms: 3000, om: false, outcome: 'ok', validForAdaptation: true, meta: { secOm: false } }
   ];
   // Solo 3 prove valide (< MIN_BLOCK=4) -> non può aumentare né diminuire il livello!
   const next1 = AdaptiveDifficultyEngine.update(st, blkWithSecOm);
   assert.equal(next1.lv, 2);
   assert.equal(next1.reason, 'stabile_prove_insufficienti');
 
-  const blkAllSecOmFail = Array.from({ length: 4 }, () => ({ acc: 0, ms: 3000, om: false, outcome: 'err', validForAdaptation: false, meta: { secOm: true } }));
+  const blkAllSecOmFail = Array.from({ length: 4 }, () => ({ ex: 'words_free', acc: 0, ms: 3000, om: false, outcome: 'err', validForAdaptation: false, meta: { secOm: true } }));
   const next2 = AdaptiveDifficultyEngine.update(st, blkAllSecOmFail);
   assert.equal(next2.lv, 2, 'Prove secondarie omesse non devono diminuire il livello!');
 });
@@ -835,6 +836,105 @@ runTest('0.4.4 AUD-043-01: validazione simmetrica outcome stream/non-stream, bas
   let stA = AdaptiveDifficultyEngine.update(st0, [...ok4, mk('find', 'hit', { acc: 0 }), mk('find', undefined, { acc: 0 })]);
   stA = AdaptiveDifficultyEngine.update(stA, [...ok4, mk('find', 'cr', { acc: 0 })]);
   assert.equal(stA.lv, 3, 'Trial unclassifiable con acc=0 non devono impedire la promozione dei 4 trial validi');
+});
+
+/* 20. 0.4.5 AUD-044-01 & AUD-044-02: nessuna via alternativa in AdaptiveDifficultyEngine e banner neutro */
+runTest('0.4.5 AUD-044-01/02: AdaptiveDifficultyEngine via classifyTrial senza fallback e banner neutro', () => {
+  const mk = (ex, outcome, extra = {}) => ({
+    s: 1, ex, dom: EX[ex]?.dom || 'A', lv: 2, acc: 1, ms: 500, om: outcome === 'om' || outcome === 'miss',
+    outcome, validForAdaptation: true, legacyIncompatible: false, ...extra
+  });
+  const st0 = AdaptiveDifficultyEngine.initialState();
+
+  // A. Trial senza ex (outcome ok, outcome hit, accuracy valida) -> sempre esclusi
+  const noExOk = Array.from({ length: 4 }, () => ({ s: 1, acc: 1, ms: 500, om: false, outcome: 'ok' }));
+  const noExHit = Array.from({ length: 4 }, () => ({ s: 1, acc: 1, ms: 400, om: false, outcome: 'hit' }));
+  const noExErr = Array.from({ length: 4 }, () => ({ s: 1, acc: 0, ms: 400, om: false, outcome: 'err' }));
+  for (const blk of [noExOk, noExHit, noExErr]) {
+    assert.equal(StatisticsEngine.classifyTrial(blk[0]), 'unclassifiable');
+    const res = AdaptiveDifficultyEngine.update(st0, blk);
+    assert.equal(res.lv, 2, 'Trial senza ex non deve modificare il livello');
+    assert.equal(res.reason, 'stabile_prove_insufficienti');
+  }
+
+  // B. Trial con ex sconosciuto -> esclusi
+  const ghostBlk = Array.from({ length: 4 }, () => mk('ghost', 'ok', { acc: 1 }));
+  assert.equal(AdaptiveDifficultyEngine.update(st0, ghostBlk).reason, 'stabile_prove_insufficienti');
+
+  // C. Trial con ex valido e outcome incompatibile -> esclusi
+  const incompatFind = Array.from({ length: 4 }, () => mk('find', 'hit', { acc: 1 }));
+  const incompatWatch = Array.from({ length: 4 }, () => mk('watch', 'ok', { acc: 1 }));
+  assert.equal(AdaptiveDifficultyEngine.update(st0, incompatFind).reason, 'stabile_prove_insufficienti');
+  assert.equal(AdaptiveDifficultyEngine.update(st0, incompatWatch).reason, 'stabile_prove_insufficienti');
+
+  // D. Trial legacy -> esclusi
+  const legacyBlk = Array.from({ length: 4 }, () => mk('find', 'ok', { acc: 0, legacyIncompatible: true }));
+  const resLeg = AdaptiveDifficultyEngine.update(st0, legacyBlk);
+  assert.equal(resLeg.lv, 2);
+  assert.equal(resLeg.reason, 'stabile_prove_insufficienti');
+
+  // E. Trial validi -> adattamento identico alla versione 0.4.4 (backups/index-0.4.4.html)
+  const html44 = fs.readFileSync(new URL('../backups/index-0.4.4.html', import.meta.url), 'utf8');
+  const m44 = html44.match(/<script>([\s\S]*?)<\/script>/);
+  assert.ok(m44, 'Script inline non trovato in backups/index-0.4.4.html');
+  const sb44 = {
+    console, Math, Date, Number, String, Boolean, Array, Object, Set, Map, JSON, RegExp, Error, TypeError,
+    isNaN, isFinite, parseInt, parseFloat, encodeURIComponent, decodeURIComponent,
+    setTimeout: () => 0, clearTimeout: () => {},
+    URL: { createObjectURL: () => 'blob:mock', revokeObjectURL: () => {} },
+    Blob: class MockBlob { constructor(parts) { this.parts = parts; } }
+  };
+  sb44.globalThis = sb44;
+  vm.createContext(sb44);
+  vm.runInContext(m44[1], sb44);
+  const ADE44 = sb44.MS.AdaptiveDifficultyEngine;
+
+  const validFind = Array.from({ length: 4 }, () => mk('find', 'ok', { acc: 1, ms: 900 }));
+  const validWatch = [
+    ...Array.from({ length: 6 }, () => mk('watch', 'hit', { acc: 1, ms: 420 })),
+    ...Array.from({ length: 14 }, () => mk('watch', 'cr', { acc: 1, ms: null }))
+  ];
+  for (const blk of [validFind, validWatch]) {
+    let s44 = ADE44.initialState(), s45 = AdaptiveDifficultyEngine.initialState();
+    s44 = ADE44.update(ADE44.update(s44, blk), blk);
+    s45 = AdaptiveDifficultyEngine.update(AdaptiveDifficultyEngine.update(s45, blk), blk);
+    assert.deepEqual(
+      JSON.parse(JSON.stringify(s45)),
+      JSON.parse(JSON.stringify(s44)),
+      'Adattamento sui trial validi deve coincidere con 0.4.4'
+    );
+  }
+
+  // F. Blocchi misti: 4 find validi (acc=1) + 4 senza ex (acc=0, outcome='hit') + sconosciuto + legacy
+  const mixedBlk = [
+    ...validFind,
+    ...Array.from({ length: 4 }, () => ({ s: 1, acc: 0, ms: 200, om: false, outcome: 'hit' })),
+    mk('ghost', 'err', { acc: 0 }),
+    mk('find', 'ok', { acc: 0, legacyIncompatible: true })
+  ];
+  let stMix = AdaptiveDifficultyEngine.update(st0, mixedBlk);
+  stMix = AdaptiveDifficultyEngine.update(stMix, mixedBlk);
+  assert.equal(stMix.lv, 3, 'Trial non classificabili in blocco misto non devono bloccare la promozione dei 4 trial validi');
+
+  // G. Blocco composto esclusivamente da trial non classificabili (acc=1 e acc=0) -> né promozione né retrocessione
+  const onlyUncl = [
+    { s: 1, acc: 1, ms: 500, om: false, outcome: 'ok' },
+    { s: 1, acc: 0, ms: 500, om: false, outcome: 'hit' },
+    mk('ghost', 'ok', { acc: 1 }),
+    mk('find', 'hit', { acc: 0 }),
+    mk('watch', 'ok', { acc: 0 })
+  ];
+  let stOnly = st0;
+  stOnly = AdaptiveDifficultyEngine.update(stOnly, onlyUncl);
+  stOnly = AdaptiveDifficultyEngine.update(stOnly, onlyUncl);
+  assert.equal(stOnly.lv, 2);
+  assert.equal(stOnly.good, 0);
+  assert.equal(stOnly.bad, 0);
+  assert.equal(stOnly.reason, 'stabile_prove_insufficienti');
+
+  // AUD-044-02: Banner neutro per categorie stream e non-stream
+  assert.ok(html.includes('(esercizio sconosciuto o esito mancante/incompatibile)'), 'Banner unclassifiableCount deve essere neutro');
+  assert.equal(html.includes('esito stream mancante/non valido'), false, 'Riferimento obsoleto solo stream non deve rimanere nel banner');
 });
 
 const passed = results.filter(r => r.ok).length;

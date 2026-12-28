@@ -1,4 +1,4 @@
-# MINDSTEP 0.4.4
+# MINDSTEP 0.4.5
 
 Applicazione personale offline-first per conoscere, allenare e monitorare le proprie prestazioni cognitive su desktop e smartphone Android.
 
@@ -13,8 +13,9 @@ Applicazione personale offline-first per conoscere, allenare e monitorare le pro
 - **Branch `feature/mindstep-0.4.1-functional-corrections`:** **MINDSTEP 0.4.1** (`f0dbf46e53a8690ccccbb1d3eb544c6966ec85d1`), inalterato.
 - **Branch `feature/mindstep-0.4.2-methodological-integrity`:** **MINDSTEP 0.4.2** (`9f3027b57d7d24b77c6e22a50c3985cb52354602`), inalterato.
 - **Branch `feature/mindstep-0.4.3-consistency-reliability`:** **MINDSTEP 0.4.3** (`14375c03bc4a851502c1df66b9b07a1e7f912595`), inalterato.
-- **Branch `feature/mindstep-0.4.4-outcome-validation`:** **MINDSTEP 0.4.4** — validazione simmetrica degli outcome in `StatisticsEngine.classifyTrial()` (`stream`: `hit|miss|fa|cr`; `non_stream`: `ok|err|om`) ed esclusione dei trial non classificabili da statistiche, baseline e `AdaptiveDifficultyEngine` (`AUD-043-01`).
-- **Backup verificabili:** `backups/index-0.1.0.html`, `backups/index-0.2.0.html`, `backups/index-0.3.0.html`, `backups/index-0.4.1.html`, `backups/index-0.4.2.html`, `backups/index-0.4.3.html`.
+- **Branch `feature/mindstep-0.4.4-outcome-validation`:** **MINDSTEP 0.4.4** (`5b02d99cda4a45491460b6e76f9d063c88857494`), inalterato.
+- **Branch `feature/mindstep-0.4.5-adaptive-validation`:** **MINDSTEP 0.4.5** — validazione rigorosa tramite `StatisticsEngine.classifyTrial(t)` senza fallback permissivi in `AdaptiveDifficultyEngine.update()` (`AUD-044-01`) e messaggio neutro del banner `unclassifiableCount` in `showProgress()` (`AUD-044-02`).
+- **Backup verificabili:** `backups/index-0.1.0.html`, `backups/index-0.2.0.html`, `backups/index-0.3.0.html`, `backups/index-0.4.1.html`, `backups/index-0.4.2.html`, `backups/index-0.4.3.html`, `backups/index-0.4.4.html`.
 
 ## Avvio e test
 
