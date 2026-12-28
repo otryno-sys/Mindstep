@@ -726,6 +726,117 @@ runTest('0.4.3 AUD-042-02: markup e logica condizionale indicatore scroll Tabell
   assert.ok(html.includes('tabindex="0" role="region" aria-label="Profilo operativo MINDSTEP"'));
 });
 
+/* 19. 0.4.4 AUD-043-01: Validazione simmetrica degli outcome stream (hit/miss/fa/cr) e non-stream (ok/err/om) */
+runTest('0.4.4 AUD-043-01: validazione simmetrica outcome stream/non-stream, baseline e adaptive', () => {
+  const mk = (ex, outcome, extra = {}) => ({
+    s: 1, ex, dom: EX[ex]?.dom || 'A', lv: 2, acc: 1, ms: 500, om: outcome === 'om' || outcome === 'miss',
+    outcome, validForAdaptation: true, legacyIncompatible: false, ...extra
+  });
+
+  // A. Esercizio non-stream: find
+  assert.equal(StatisticsEngine.classifyTrial(mk('find', 'ok')), 'non_stream');
+  assert.equal(StatisticsEngine.classifyTrial(mk('find', 'err', { acc: 0 })), 'non_stream');
+  assert.equal(StatisticsEngine.classifyTrial(mk('find', 'om', { acc: 0, ms: null })), 'non_stream');
+  for (const bad of ['hit', 'miss', 'fa', 'cr', undefined, null, '', 'unknown_out']) {
+    assert.equal(StatisticsEngine.classifyTrial(mk('find', bad)), 'unclassifiable', `find + ${String(bad)} deve essere unclassifiable`);
+  }
+
+  // B. Esercizio stream: watch
+  assert.equal(StatisticsEngine.classifyTrial(mk('watch', 'hit')), 'stream');
+  assert.equal(StatisticsEngine.classifyTrial(mk('watch', 'miss', { acc: 0, ms: null })), 'stream');
+  assert.equal(StatisticsEngine.classifyTrial(mk('watch', 'fa', { acc: 0 })), 'stream');
+  assert.equal(StatisticsEngine.classifyTrial(mk('watch', 'cr', { ms: null })), 'stream');
+  for (const bad of ['ok', 'err', 'om', undefined, null, '', 'unknown_out']) {
+    assert.equal(StatisticsEngine.classifyTrial(mk('watch', bad)), 'unclassifiable', `watch + ${String(bad)} deve essere unclassifiable`);
+  }
+
+  // C. Ulteriori casi: sconosciuto, metadati mancanti, legacy, acc invalido, insieme vuoto di validi
+  assert.equal(StatisticsEngine.classifyTrial(mk('esercizio_sconosciuto', 'ok')), 'unclassifiable');
+  assert.equal(StatisticsEngine.classifyTrial({ s: 1, acc: 1, outcome: 'ok' }), 'unclassifiable');
+  assert.equal(StatisticsEngine.classifyTrial(null), 'unclassifiable');
+  assert.equal(StatisticsEngine.classifyTrial(mk('find', 'ok', { acc: NaN })), 'invalid_acc');
+  assert.equal(StatisticsEngine.classifyTrial(mk('find', 'ok', { acc: 1.5 })), 'invalid_acc');
+  assert.equal(StatisticsEngine.classifyTrial(mk('find', 'hit', { legacyIncompatible: true })), 'legacy');
+  assert.equal(StatisticsEngine.classifyTrial(mk('watch', undefined, { acc: NaN, legacyIncompatible: true })), 'legacy');
+
+  // D. Nessun doppio conteggio tra legacyCount e unclassifiableCount
+  const onlyBadAndLegacy = [
+    mk('find', 'hit'),
+    mk('watch', 'ok'),
+    mk('unknown_ex', 'ok'),
+    mk('find', 'ok', { acc: -0.1 }),
+    mk('find', 'hit', { acc: NaN, legacyIncompatible: true }),
+    mk('watch', undefined, { legacyIncompatible: true })
+  ];
+  const emptyValidSum = StatisticsEngine.summarize(onlyBadAndLegacy);
+  assert.equal(emptyValidSum.n, 0);
+  assert.equal(emptyValidSum.acc, null);
+  assert.equal(emptyValidSum.legacyCount, 2);
+  assert.equal(emptyValidSum.unclassifiableCount, 3);
+  assert.equal(emptyValidSum.invalidAccCount, 1);
+  assert.equal(emptyValidSum.legacyCount + emptyValidSum.unclassifiableCount + emptyValidSum.invalidAccCount, onlyBadAndLegacy.length);
+
+  // E. Invarianza metriche valide (stream, non-stream, domainReport, baseline, adaptive) e dati raw intatti
+  const db = blankDb();
+  const validFind = [mk('find', 'ok'), mk('find', 'ok'), mk('find', 'ok'), mk('find', 'err', { acc: 0 })];
+  const validWatch = [
+    mk('watch', 'hit'), mk('watch', 'hit'),
+    mk('watch', 'miss', { acc: 0, ms: null }), mk('watch', 'miss', { acc: 0, ms: null }),
+    mk('watch', 'cr', { ms: null }), mk('watch', 'cr', { ms: null }),
+    mk('watch', 'cr', { ms: null }), mk('watch', 'cr', { ms: null })
+  ];
+  const badNoise = [
+    mk('find', 'hit', { acc: 0 }),
+    mk('find', undefined, { acc: 0 }),
+    mk('watch', 'ok', { acc: 0 }),
+    mk('watch', 'err', { acc: 0 })
+  ];
+
+  // Solo find + rumore non classificabile
+  const findClean = StatisticsEngine.summarize(validFind);
+  const findNoisy = StatisticsEngine.summarize([...validFind, ...badNoise.slice(0, 2)]);
+  assert.equal(findClean.accuracyPct, 75);
+  assert.equal(findNoisy.accuracyPct, 75);
+  assert.equal(findNoisy.n, 4);
+  assert.equal(findNoisy.unclassifiableCount, 2);
+
+  // Solo watch + rumore non classificabile
+  const watchClean = StatisticsEngine.summarize(validWatch);
+  const watchNoisy = StatisticsEngine.summarize([...validWatch, ...badNoise.slice(2)]);
+  assert.equal(watchClean.accuracyPct, 75);
+  assert.equal(watchNoisy.accuracyPct, 75);
+  assert.equal(watchNoisy.n, 8);
+  assert.equal(watchNoisy.unclassifiableCount, 2);
+
+  // Dominio misto + BaselineManager + ProgressTracker.domainReport
+  db.trials = [...validFind, ...validWatch, ...badNoise];
+  db.sessions = [{ s: 1, kind: 'allenamento', complete: true }];
+  const rep = ProgressTracker.domainReport('A', db);
+  const bl = BaselineManager.domainStatus('A', db.trials);
+  assert.equal(rep.summary.n, 12);
+  assert.equal(rep.summary.unclassifiableCount, 4);
+  assert.deepEqual(rep.extraStream, rep.summary.stream);
+  assert.equal(bl.stats.totalN, 12);
+  // Dati grezzi intatti
+  assert.equal(badNoise[0].outcome, 'hit');
+  assert.equal(badNoise[1].outcome, undefined);
+  assert.equal(badNoise[2].outcome, 'ok');
+
+  // AdaptiveDifficultyEngine ignora prove non classificabili
+  const st0 = AdaptiveDifficultyEngine.initialState();
+  const adaptOnlyBad = AdaptiveDifficultyEngine.update(st0, [
+    mk('find', 'hit', { acc: 1 }), mk('find', 'hit', { acc: 1 }),
+    mk('find', 'hit', { acc: 1 }), mk('find', 'hit', { acc: 1 })
+  ]);
+  assert.equal(adaptOnlyBad.lv, 2);
+  assert.equal(adaptOnlyBad.reason, 'stabile_prove_insufficienti');
+
+  const ok4 = [mk('find', 'ok'), mk('find', 'ok'), mk('find', 'ok'), mk('find', 'ok')];
+  let stA = AdaptiveDifficultyEngine.update(st0, [...ok4, mk('find', 'hit', { acc: 0 }), mk('find', undefined, { acc: 0 })]);
+  stA = AdaptiveDifficultyEngine.update(stA, [...ok4, mk('find', 'cr', { acc: 0 })]);
+  assert.equal(stA.lv, 3, 'Trial unclassifiable con acc=0 non devono impedire la promozione dei 4 trial validi');
+});
+
 const passed = results.filter(r => r.ok).length;
 const failed = results.filter(r => !r.ok).length;
 console.log(`\nTOTALE: ${passed} superati, ${failed} falliti.`);
