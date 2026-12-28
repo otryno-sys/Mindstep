@@ -1,0 +1,2526 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MINDSTEP 0.4.1</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b6e69'/%3E%3Cpath d='M16 44V20l16 14 16-14v24' fill='none' stroke='%23ffffff' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#eef2f1;--card:#ffffff;--ink:#17282b;--mut:#4f6366;--line:#c2cfcd;
+  --acc:#0b6e69;--acc-soft:#e0efed;--on:#ffffff;--warn-bg:#fff6e5;--warn-bd:#c88a1e;--err:#a63030;
+  color-scheme:light dark;
+}
+@media(prefers-color-scheme:dark){
+  :root{
+    --bg:#101b1e;--card:#18272a;--ink:#e4eeec;--mut:#9fb4b4;--line:#34494c;
+    --acc:#5cc4ba;--acc-soft:#1f383a;--on:#08211f;--warn-bg:#2c2516;--warn-bd:#d4a346;--err:#e07a7a;
+  }
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0 auto;max-width:720px;padding:16px;
+  background:var(--bg);color:var(--ink);
+  font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+  overflow-x:hidden;
+}
+header{margin-bottom:8px}
+h1{margin:0;letter-spacing:.04em;font-size:1.6rem;display:flex;align-items:baseline;gap:8px}
+.ver{font-size:.8rem;color:var(--mut);font-weight:500;letter-spacing:0}
+h2{font-size:1.2rem;margin:20px 0 8px}
+h3{font-size:1rem;margin:14px 0 6px}
+p{margin:8px 0}
+small,.mut{color:var(--mut);font-size:.88rem}
+button,input,select,textarea{
+  font:inherit;min-height:48px;padding:10px 14px;border-radius:8px;
+  border:1px solid var(--line);background:var(--card);color:var(--ink);
+}
+button{min-width:48px;cursor:pointer;touch-action:manipulation}
+button:hover{border-color:var(--acc)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{
+  outline:2px solid var(--acc);outline-offset:2px;
+}
+button.p{background:var(--acc);color:var(--on);border-color:var(--acc);font-weight:600}
+button.sel{background:var(--acc-soft);border-color:var(--acc);font-weight:600}
+button.danger{color:var(--err);border-color:var(--err)}
+button:disabled{opacity:.55;cursor:not-allowed}
+nav,.row{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;align-items:center}
+nav button{flex:1 1 auto;text-align:center}
+input[type="checkbox"]{min-height:24px;min-width:24px;width:24px;height:24px;vertical-align:middle;margin-right:6px}
+input[type="file"]{max-width:100%;width:100%}
+.box{background:var(--card);border-left:4px solid var(--acc);padding:10px 12px;margin:10px 0;border-radius:4px}
+.box.warn{background:var(--warn-bg);border-left-color:var(--warn-bd)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px;margin:10px 0}
+.stim{font-size:1.9rem;text-align:center;padding:24px 8px;white-space:pre-line;word-break:break-word;line-height:1.4;min-height:92px}
+.stim.sm{font-size:1.15rem;padding:14px 8px;min-height:0}
+.keybar{background:var(--acc-soft);border-radius:8px;padding:10px;text-align:center;font-weight:600;letter-spacing:.04em;word-break:break-word}
+.symgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(30px,1fr));gap:6px;margin:12px 0;text-align:center;font-size:1.35rem;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px}
+.oddgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(52px,1fr));gap:6px;margin:12px 0}
+.oddgrid button{font-size:1.35rem;padding:8px 0;min-height:48px}
+.tablewrap{width:100%;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+table{width:100%;border-collapse:collapse;font-size:.84rem;margin:8px 0;table-layout:auto}
+td,th{border-bottom:1px solid var(--line);padding:6px 6px;text-align:left;vertical-align:top}
+td{overflow-wrap:break-word;word-break:normal}
+th{color:var(--mut);font-weight:600;white-space:nowrap;word-break:normal;overflow-wrap:normal}
+.badge{display:inline-block;font-size:.75rem;padding:2px 7px;border-radius:99px;background:var(--acc-soft);color:var(--ink);font-weight:600}
+svg{width:100%;height:auto;background:var(--card);border:1px solid var(--line);border-radius:6px;display:block;margin:6px 0}
+.optgrid{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.optgrid button{flex:1 1 120px}
+.optgrid.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.inputrow{display:flex;gap:8px;margin:10px 0;flex-wrap:wrap}
+.inputrow input,.inputrow select{flex:1 1 160px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}
+.field{display:flex;flex-direction:column;gap:4px;margin:6px 0}
+.field label{font-size:.85rem;color:var(--mut);font-weight:600}
+.idxrow{border:1px solid var(--line);border-radius:8px;padding:10px;margin:8px 0;background:var(--bg)}
+</style>
+</head>
+<body>
+<header>
+  <h1>MINDSTEP <span class="ver">0.4.1</span></h1>
+  <small>Conoscere, allenare e monitorare le proprie prestazioni cognitive. Indicatori sperimentali interni, non clinici.</small>
+</header>
+<nav id="nav" aria-label="Navigazione principale"></nav>
+<main id="app" aria-live="polite"></main>
+
+<script>
+(()=>{
+'use strict';
+
+/* ============================================================================
+ * 1. COSTANTI, RNG SEEDABILE, NORMALIZZAZIONE ITALIANA E UTILITA' STATISTICHE
+ * ========================================================================== */
+const SCHEMA_VERSION = 4;
+const STORAGE_KEY = 'mindstep04';
+const LEGACY_KEYS = ['mindstep03', 'mindstep02', 'mindstep01'];
+const EX_VERSION = '0.4.1';
+
+const DOMAINS = {
+  M: 'Memoria',
+  A: 'Attenzione e concentrazione',
+  R: 'Ragionamento logico e astratto',
+  V: 'Velocità di elaborazione',
+  E: 'Funzioni esecutive'
+};
+const ALL_DOMAINS = {...DOMAINS, T: 'Prove pratiche (trasferimento)'};
+
+/* Vocabolario di 120 sostantivi italiani: ortografia corretta (es. "caffè"), zero collisioni dopo normalizzazione */
+const WORDS = [
+  'casa','fiume','pane','sedia','nuvola','chiave','albero','treno','libro','sale',
+  'ponte','luna','vetro','campo','rete','tazza','strada','porta','barca','pietra',
+  'fiore','carta','muro','vento','bosco','stella','scarpa','tavolo','guanto','lampada',
+  'giardino','finestra','montagna','quaderno','cappello','penna','piatto','forchetta','coltello','letto',
+  'specchio','borsa','ombrello','tappeto','cassetto','armadio','scale','tetto','balcone','cortile',
+  'piazzale','parco','collina','valle','spiaggia','scoglio','isola','lago','mare','neve',
+  'pioggia','nebbia','tuono','sole','ombra','fuoco','fumo','ferro','legno','sabbia',
+  'terra','erba','foglia','ramo','radice','frutto','mela','pera','uva','arancia',
+  'limone','pesca','noce','grano','riso','pasta','olio','latte','burro','formaggio',
+  'uovo','zucchero','caffè','miele','zuppa','cane','gatto','cavallo','uccello','pesce',
+  'rana','ape','lupo','volpe','cervo','topo','nave','aereo','ruota','vela',
+  'campana','corda','anello','moneta','orologio','bottiglia','cestino','valigia','coperchio','martello'
+];
+const SHAPES = ['▲','■','●','◆'];
+const NAMES = ['Ada','Bruno','Carla','Dino','Elsa','Franco','Gino'];
+const STREAM_DISTRACTORS = ['K','M','N','V','Y','Z','H','P','T'];
+
+/* PRNG seedabile Mulberry32 per simulazioni riproducibili */
+const createRng = seed => {
+  let a = (seed >>> 0) || 1;
+  return () => {
+    a |= 0;
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+};
+const rnd = (n, rng = Math.random) => Math.floor(rng() * n);
+const pick = (a, rng = Math.random) => a[rnd(a.length, rng)];
+const shuffle = (a, rng = Math.random) => {
+  const r = [...a];
+  for (let i = r.length - 1; i > 0; i--) {
+    const j = rnd(i + 1, rng);
+    [r[i], r[j]] = [r[j], r[i]];
+  }
+  return r;
+};
+const uniqueOpts = (correct, candidates, maxLen = 4, rng = Math.random) => {
+  const c = String(correct);
+  const set = new Set([c]);
+  for (const x of candidates) {
+    if (set.size >= maxLen) break;
+    const s = String(x);
+    if (s && s !== c) set.add(s);
+  }
+  return shuffle([...set], rng);
+};
+const digitsNoRun = (n, rng = Math.random) => {
+  let out = '';
+  for (let i = 0; i < n; i++) {
+    let d = rnd(10, rng);
+    if (i >= 2 && out[i - 1] === String(d) && out[i - 2] === String(d)) {
+      d = (d + 1 + rnd(9, rng)) % 10;
+    }
+    out += d;
+  }
+  return out;
+};
+const distinctDigits = (n, rng = Math.random) =>
+  shuffle(['0','1','2','3','4','5','6','7','8','9'], rng).slice(0, Math.min(n, 10)).join('');
+const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+const isNum = x => typeof x === 'number' && Number.isFinite(x);
+const isInt = x => Number.isInteger(x);
+const escHtml = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* Normalizzazione linguistica italiana per words_free (P2-2):
+ * 1. Unicode NFC -> lowercase -> trim
+ * 2. Uniforma apostrofi curvi/dritti (’ ‘ -> ') e separa elisioni italiane in modo coerente
+ * 3. Preserva i diacritici italiani (papa != papà, pero != però)
+ * 4. Alias espliciti non ambigui per digitazione senza accento di voci del vocabolario (es. caffe -> caffè) */
+const ITALIAN_UNACCENTED_ALIASES = { caffe: 'caffè' };
+const normalizeItalianWord = word => {
+  const cleaned = String(word ?? '')
+    .normalize('NFC')
+    .toLowerCase()
+    .trim()
+    .replace(/[^\p{L}\p{N}]+/gu, '');
+  return ITALIAN_UNACCENTED_ALIASES[cleaned] || cleaned;
+};
+
+const normTokens = s => String(s ?? '')
+  .normalize('NFC')
+  .replace(/[’‘`´]/g, "'")
+  .trim()
+  .split(/[\s,;:.!?/\\|()[\]{}"'«»–—-]+/u)
+  .map(normalizeItalianWord)
+  .filter(Boolean);
+
+const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+const median = a => {
+  if (!a.length) return null;
+  const s = [...a].sort((x, y) => x - y);
+  const m = s.length >> 1;
+  return s.length % 2 === 1 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+const percentile = (sorted, p) => {
+  if (!sorted.length) return null;
+  if (sorted.length === 1) return sorted[0];
+  const idx = (sorted.length - 1) * p;
+  const lo = Math.floor(idx), hi = Math.ceil(idx);
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (idx - lo);
+};
+const iqr = a => {
+  if (a.length < 2) return 0;
+  const s = [...a].sort((x, y) => x - y);
+  return Math.round(percentile(s, 0.75) - percentile(s, 0.25));
+};
+const fmtPct = v => v === null || v === undefined ? '–' : Math.round(v * 100) + '%';
+const fmtSec = ms => ms === null || ms === undefined ? '–' : (ms / 1000).toFixed(2) + ' s';
+
+/* Schedule bilanciata per watch/stop: quota fissa bersagli, mai 0, mai >2 consecutivi */
+function buildStreamSchedule(total, targetCount, rng = Math.random) {
+  const safeTargets = clamp(targetCount, 1, total - 1);
+  let seq;
+  for (let tries = 0; tries < 80; tries++) {
+    seq = shuffle([
+      ...Array(safeTargets).fill(true),
+      ...Array(total - safeTargets).fill(false)
+    ], rng);
+    let badRun = false;
+    for (let i = 2; i < seq.length; i++) {
+      if (seq[i] && seq[i - 1] && seq[i - 2]) { badRun = true; break; }
+    }
+    if (!badRun) return seq;
+  }
+  return seq;
+}
+
+/* Schedule sperimentale bilanciata per switch (P1-5):
+ * - Trial 0: warm-up (isSwitch = null), regola iniziale casuale
+ * - Restanti N-1 prove: bilanciate tra switch e repeat (es. su 16: 8 repeat + 7 switch o 7 + 8)
+ * - Max 3 switch o 3 repeat consecutivi; regole bilanciate (differenza <= 2) */
+function buildSwitchSchedule(total = 16, rng = Math.random) {
+  const nTrans = Math.max(2, total - 1);
+  const nSwitch = rng() < 0.5 ? Math.floor(nTrans / 2) : Math.ceil(nTrans / 2);
+  const nRepeat = nTrans - nSwitch;
+  let best = null;
+  for (let tries = 0; tries < 120; tries++) {
+    const trans = shuffle([
+      ...Array(nSwitch).fill(true),
+      ...Array(nRepeat).fill(false)
+    ], rng);
+    let maxRun = 1, curRun = 1;
+    for (let i = 1; i < trans.length; i++) {
+      if (trans[i] === trans[i - 1]) { curRun++; if (curRun > maxRun) maxRun = curRun; }
+      else curRun = 1;
+    }
+    if (maxRun > 3) continue;
+    let curRule = rng() < 0.5 ? 'parity' : 'magnitude';
+    const sched = [{ rule: curRule, isSwitch: null }];
+    let parityCount = curRule === 'parity' ? 1 : 0;
+    for (const sw of trans) {
+      if (sw) curRule = curRule === 'parity' ? 'magnitude' : 'parity';
+      if (curRule === 'parity') parityCount++;
+      sched.push({ rule: curRule, isSwitch: sw });
+    }
+    if (Math.abs(parityCount - (total - parityCount)) <= 2) return sched;
+    best = sched;
+  }
+  if (best) return best;
+  // fallback deterministico garantito bilanciato
+  const sched = [{ rule: 'parity', isSwitch: null }];
+  let cur = 'parity';
+  for (let i = 0; i < nTrans; i++) {
+    const sw = i % 2 === 0;
+    if (sw) cur = cur === 'parity' ? 'magnitude' : 'parity';
+    sched.push({ rule: cur, isSwitch: sw });
+  }
+  return sched;
+}
+
+/* ============================================================================
+ * 2. MODULI PROFILO COGNITIVO INIZIALE (PARTE C)
+ * Separazione rigorosa: Profilo storico esterno vs Profilo operativo MINDSTEP.
+ * ========================================================================== */
+const AssessmentMapping = {
+  WAIS_IV: {
+    instrument: 'WAIS-IV',
+    defaultScale: 'Punteggio composto (M=100, DS=15)',
+    indices: [
+      {
+        code: 'ICV',
+        label: 'Indice di Comprensione Verbale',
+        mindstepDomains: ['R', 'M'],
+        relevance: 'Indiretta / parziale',
+        note: 'Riferimento esterno per abilità verbali e concettualizzazione. MINDSTEP non contiene test di vocabolario o cultura generale.'
+      },
+      {
+        code: 'IRP',
+        label: 'Indice di Ragionamento Visuo-Percettivo',
+        mindstepDomains: ['R'],
+        relevance: 'Parziale',
+        note: 'Riferimento esterno per ragionamento visuo-spaziale. Il dominio Ragionamento di MINDSTEP è più ristretto e non equivale all’IRP.'
+      },
+      {
+        code: 'IML',
+        label: 'Indice di Memoria di Lavoro',
+        mindstepDomains: ['M', 'A'],
+        relevance: 'Moderata (descrittiva)',
+        note: 'Riferimento esterno per memoria di lavoro uditivo-verbale. Memoria MINDSTEP usa stimoli visivi/scritti e non sostituisce l’IML.'
+      },
+      {
+        code: 'IVE',
+        label: 'Indice di Velocità di Elaborazione',
+        mindstepDomains: ['V', 'A'],
+        relevance: 'Moderata (descrittiva)',
+        note: 'Riferimento esterno per rapidità visuo-motoria carta-matita. I tempi MINDSTEP dipendono anche dal display e dal touch del dispositivo.'
+      },
+      {
+        code: 'QIT',
+        label: 'Quoziente Intellettivo Totale',
+        mindstepDomains: [],
+        relevance: 'Risultato globale dello strumento originale',
+        note: 'Non mappabile a un singolo dominio MINDSTEP. Funzioni esecutive e attenzione non possono essere ricostruite dal QIT. MINDSTEP non calcola alcun QI.'
+      },
+      {
+        code: 'IAG',
+        label: 'Indice di Abilità Generale',
+        mindstepDomains: [],
+        relevance: 'Indice composito originale (ICV + IRP)',
+        note: 'Riferimento descrittivo esterno; nessuna conversione numerica verso MINDSTEP.'
+      },
+      {
+        code: 'ICC',
+        label: 'Indice di Competenza Cognitiva',
+        mindstepDomains: ['M', 'V'],
+        relevance: 'Indice composito originale (IML + IVE)',
+        note: 'Riferimento descrittivo esterno per efficienza di elaborazione; nessuna equivalenza numerica con gli esercizi MINDSTEP.'
+      }
+    ]
+  },
+  getMappingForIndex(instrument, code) {
+    const normInst = String(instrument || '').toUpperCase().replace(/\s+/g, '');
+    if (normInst.includes('WAIS')) {
+      const found = this.WAIS_IV.indices.find(x => x.code === String(code || '').toUpperCase().trim());
+      if (found) return found;
+    }
+    return {
+      code: String(code || ''),
+      label: 'Indice / prova esterna',
+      mindstepDomains: [],
+      relevance: 'Descrittiva (strumento personalizzato)',
+      note: 'Riferimento storico esterno registrato senza conversione numerica verso i domini MINDSTEP.'
+    };
+  },
+  domainContextNotes() {
+    return [
+      'Attenzione e concentrazione non è misurata integralmente da un singolo indice WAIS-IV.',
+      'Funzioni esecutive non possono essere ricostruite automaticamente dal QIT.',
+      'Ragionamento logico MINDSTEP non è identico all’IRP.',
+      'Memoria MINDSTEP non è identica all’IML.',
+      'Nessun punteggio esterno viene convertito in punteggio o livello iniziale MINDSTEP.'
+    ];
+  }
+};
+
+const ExternalAssessmentManager = {
+  validateEntry(entry) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      return { ok: false, error: 'Valutazione esterna non valida.' };
+    }
+    const instrument = String(entry.instrument ?? '').trim();
+    if (!instrument) return { ok: false, error: 'Indicare il nome dello strumento di valutazione.' };
+    if (!Array.isArray(entry.indices)) return { ok: false, error: 'Elenco indici mancante.' };
+    const cleanIndices = [];
+    for (const idx of entry.indices) {
+      if (!idx || typeof idx !== 'object') continue;
+      const name = String(idx.name ?? '').trim();
+      if (!name) continue;
+      const unavailable = Boolean(idx.unavailable);
+      const rawScore = idx.score === '' || idx.score === null || idx.score === undefined ? null : Number(idx.score);
+      const rawPct = idx.percentile === '' || idx.percentile === null || idx.percentile === undefined ? null : Number(idx.percentile);
+      if (rawScore !== null && !Number.isFinite(rawScore)) return { ok: false, error: `Punteggio non numerico per ${name}.` };
+      if (rawPct !== null && !Number.isFinite(rawPct)) return { ok: false, error: `Percentile non numerico per ${name}.` };
+      cleanIndices.push({
+        name,
+        score: unavailable ? null : rawScore,
+        scale: String(idx.scale ?? '').trim() || 'Non specificata',
+        percentile: unavailable ? null : rawPct,
+        ci: unavailable ? '' : String(idx.ci ?? '').trim(),
+        unavailable,
+        notes: String(idx.notes ?? '').trim()
+      });
+    }
+    if (entry.id !== undefined && entry.id !== null && typeof entry.id !== 'string') {
+      return { ok: false, error: 'Identificativo (id) della valutazione esterna non valido.' };
+    }
+    const clean = {
+      id: typeof entry.id === 'string' && entry.id.trim() ? entry.id.trim() : `ext_${Date.now()}_${rnd(10000)}`,
+      instrument,
+      version: String(entry.version ?? '').trim(),
+      date: String(entry.date ?? '').trim(),
+      ageAtAssessment: entry.ageAtAssessment === '' || entry.ageAtAssessment === null || entry.ageAtAssessment === undefined ? null : Number(entry.ageAtAssessment),
+      source: String(entry.source ?? '').trim() || 'Inserimento manuale utente',
+      notes: String(entry.notes ?? '').trim(),
+      indices: cleanIndices,
+      updatedAt: Date.now()
+    };
+    if (clean.ageAtAssessment !== null && (!Number.isFinite(clean.ageAtAssessment) || clean.ageAtAssessment < 0 || clean.ageAtAssessment > 120)) {
+      return { ok: false, error: 'Età al momento della valutazione non valida.' };
+    }
+    return { ok: true, value: clean, warnings: this.detectInconsistencies(clean) };
+  },
+  /* Segnala eventuali incongruenze per verifica manuale SENZA mai correggere i dati originali */
+  detectInconsistencies(entry) {
+    const warnings = [];
+    for (const idx of entry.indices || []) {
+      if (idx.unavailable) continue;
+      if (idx.percentile !== null && (idx.percentile < 0 || idx.percentile > 100)) {
+        warnings.push(`${idx.name}: percentile (${idx.percentile}) fuori dall’intervallo 0–100 (valore originale conservato).`);
+      }
+      if (idx.ci) {
+        const m = idx.ci.match(/(\d+(?:[.,]\d+)?)\s*[-–]\s*(\d+(?:[.,]\d+)?)/);
+        if (m) {
+          const lo = Number(m[1].replace(',', '.')), hi = Number(m[2].replace(',', '.'));
+          if (lo > hi) warnings.push(`${idx.name}: intervallo di confidenza invertito (${idx.ci}).`);
+          else if (idx.score !== null && (idx.score < lo || idx.score > hi)) {
+            warnings.push(`${idx.name}: punteggio (${idx.score}) esterno all’intervallo di confidenza indicato (${idx.ci}) — verificare trascrizione.`);
+          }
+        }
+      }
+      if (idx.score !== null && (!idx.scale || idx.scale === 'Non specificata')) {
+        warnings.push(`${idx.name}: scala di riferimento non specificata.`);
+      }
+    }
+    return warnings;
+  },
+  upsert(dbObj, rawEntry) {
+    const res = this.validateEntry(rawEntry);
+    if (!res.ok) throw new Error(res.error);
+    if (!Array.isArray(dbObj.externalAssessments)) dbObj.externalAssessments = [];
+    const pos = dbObj.externalAssessments.findIndex(x => x.id === res.value.id);
+    if (pos >= 0) dbObj.externalAssessments[pos] = res.value;
+    else dbObj.externalAssessments.push(res.value);
+    return res;
+  },
+  remove(dbObj, id) {
+    if (!Array.isArray(dbObj.externalAssessments)) return false;
+    const before = dbObj.externalAssessments.length;
+    dbObj.externalAssessments = dbObj.externalAssessments.filter(x => x.id !== id);
+    return dbObj.externalAssessments.length < before;
+  },
+  parseImport(text) {
+    let parsed;
+    try { parsed = JSON.parse(text); } catch (_) { throw new Error('File profilo non è un JSON valido.'); }
+    const list = Array.isArray(parsed) ? parsed
+      : Array.isArray(parsed.externalAssessments) ? parsed.externalAssessments
+      : parsed.data && Array.isArray(parsed.data.externalAssessments) ? parsed.data.externalAssessments
+      : parsed.instrument ? [parsed] : null;
+    if (!list || !list.length) throw new Error('Nessuna valutazione esterna riconosciuta nel file.');
+    const validated = [];
+    const allWarnings = [];
+    for (const item of list) {
+      const r = this.validateEntry(item);
+      if (!r.ok) throw new Error(r.error);
+      validated.push(r.value);
+      allWarnings.push(...r.warnings);
+    }
+    return { entries: validated, warnings: allWarnings };
+  },
+  /* P1-4: Importazione protetta con conferma esplicita prima di sovrascrivere ID esistenti */
+  importEntries(dbObj, entries, confirmOverwriteFn = () => false) {
+    if (!Array.isArray(entries) || !entries.length) {
+      throw new Error('Nessuna valutazione esterna da importare.');
+    }
+    const validated = entries.map(e => {
+      const r = this.validateEntry(e);
+      if (!r.ok) throw new Error(r.error);
+      return r.value;
+    });
+    const existingIds = new Set((dbObj.externalAssessments || []).map(x => x.id));
+    const conflicts = validated.filter(e => existingIds.has(e.id));
+    if (conflicts.length && !confirmOverwriteFn(conflicts)) {
+      return { imported: 0, overwritten: 0, cancelled: true };
+    }
+    let overwritten = 0;
+    for (const entry of validated) {
+      if (existingIds.has(entry.id)) overwritten++;
+      this.upsert(dbObj, entry);
+      existingIds.add(entry.id);
+    }
+    return { imported: validated.length, overwritten, cancelled: false };
+  }
+};
+
+const BaselineManager = {
+  defaultConfig: () => ({
+    onboardingDone: false,
+    onboardingMode: null, // 'manual' | 'import' | 'direct_no_data'
+    directStart: false,
+    updatedAt: null
+  }),
+  configure(dbObj, mode, directStart = false) {
+    dbObj.profileConfig = {
+      onboardingDone: true,
+      onboardingMode: mode,
+      directStart: Boolean(directStart),
+      updatedAt: Date.now()
+    };
+    return dbObj.profileConfig;
+  },
+  domainStatus(domKey, trials) {
+    const s = StatisticsEngine.domain(domKey, trials);
+    if (s.totalN === 0) return { code: 'non_misurato', label: 'Non ancora misurato da MINDSTEP', stats: s };
+    if (s.totalN < 8) return { code: 'in_costruzione', label: `Baseline operativa in costruzione (${s.totalN} prove)`, stats: s };
+    if (!s.enough) return { code: 'preliminare', label: `Osservazione preliminare (${s.totalN} prove, ${s.sessionsCount} sessioni)`, stats: s };
+    return { code: 'operativa', label: `Baseline operativa disponibile (${s.totalN} prove, affidabilità ${s.reliability})`, stats: s };
+  }
+};
+
+const CognitiveProfileManager = {
+  snapshot(dbObj) {
+    const external = (dbObj.externalAssessments || []).map(a => ({
+      ...a,
+      warnings: ExternalAssessmentManager.detectInconsistencies(a),
+      mappedIndices: (a.indices || []).map(idx => ({
+        ...idx,
+        mapping: AssessmentMapping.getMappingForIndex(a.instrument, idx.name)
+      }))
+    }));
+    const operational = {};
+    for (const k of Object.keys(DOMAINS)) {
+      operational[k] = BaselineManager.domainStatus(k, dbObj.trials || []);
+    }
+    const cfg = dbObj.profileConfig || BaselineManager.defaultConfig();
+    return {
+      hasExternalProfile: external.length > 0,
+      externalProfile: external,
+      operationalProfile: operational,
+      profileConfig: cfg,
+      assessmentStatus: AssessmentEngine.status(dbObj)
+    };
+  }
+};
+
+/* ============================================================================
+ * 3. SCENARI E ESERCIZI (ExerciseEngine v0.4)
+ * ========================================================================== */
+const PLAN_SCENARIOS = [
+  { id: 'paint', steps: ['Carteggiare','Spolverare','Applicare il fondo','Attendere l’essiccazione','Applicare la finitura'] },
+  { id: 'veg', steps: ['Fare la lista','Comprare gli ingredienti','Lavare le verdure','Tagliare','Cuocere'] },
+  { id: 'trip', steps: ['Scegliere la data','Prenotare il viaggio','Preparare la valigia','Partire','Arrivare'] },
+  { id: 'cake', steps: ['Controllare la ricetta','Pesare gli ingredienti','Mescolare l’impasto','Infornare','Lasciare raffreddare'] },
+  { id: 'elec', steps: ['Spegnere la corrente','Smontare la placca','Scollegare il vecchio modulo','Collegare il nuovo modulo','Riattivare la corrente'] },
+  { id: 'bkup', steps: ['Salvare i file importanti','Creare il backup esterno','Verificare il backup','Aggiornare il sistema','Riavviare il dispositivo'] },
+  { id: 'bike', steps: ['Capovolgere la bici','Sfilare il copertone','Estrarre la camera d’aria','Sostituire la camera d’aria','Gonfiare alla pressione corretta'] },
+  { id: 'seed', steps: ['Riempire il vaso di terriccio','Creare piccoli fori','Inserire i semi','Coprire leggermente','Annaffiare con delicatezza'] }
+];
+
+const TRANSFER_INSTR_POOL = [
+  'chiudi la finestra','prendi le chiavi','spegni la luce','chiama Luca','riempi la borraccia',
+  'controlla lo zaino','abbassa il riscaldamento','metti in carica il telefono','chiudi il gas',
+  'ritira il bucato','porta giù la carta','prendi gli occhiali','segna l’appuntamento','chiudi il rubinetto'
+];
+
+const TRANSFER_ORG_SCENARIOS = [
+  { id: 'pkg', q: 'Organizza la spedizione di un pacco', steps: ['Controllare l’oggetto','Imballare','Pesare il pacco','Pagare in base al peso','Consegnare al corriere'] },
+  { id: 'tires', q: 'Organizza un cambio gomme stagionale', steps: ['Verificare gli pneumatici','Prenotare l’appuntamento','Caricare le gomme in auto','Eseguire il montaggio','Controllare la pressione finale'] },
+  { id: 'meet', q: 'Organizza una riunione operativa', steps: ['Definire l’ordine del giorno','Inviare l’invito','Prenotare la sala','Svolgere la riunione','Condividere il riepilogo'] },
+  { id: 'wash', q: 'Organizza il lavaggio dei capi delicati', steps: ['Leggere le etichette','Separare per colore','Impostare il ciclo delicato','Avviare il lavaggio','Stendere lontano dal sole'] }
+];
+
+/* P1-7 tErr: 6 scenari NON AMBIGUI con spostamento di distanza >= 2
+ * (spostare UN SOLO passo — esattamente wrongStep — ripristina l'unica sequenza corretta) */
+const TRANSFER_ERR_SCENARIOS = [
+  {
+    id: 'keys',
+    steps: ['Chiudi a chiave la porta di casa','Prendi le chiavi dal tavolo','Esci sul pianerottolo','Scendi le scale'],
+    wrongStep: 1,
+    correctOrder: [2, 3, 1, 4],
+    rationale: 'Il passo 1 va eseguito dopo il passo 3 (uscire sul pianerottolo), non prima di prendere le chiavi.'
+  },
+  {
+    id: 'kettle',
+    steps: ['Riempi il bollitore','Versa l’acqua bollente nella tazza','Accendi il bollitore','Attendi che l’acqua bolla'],
+    wrongStep: 2,
+    correctOrder: [1, 3, 4, 2],
+    rationale: 'Il passo 2 va eseguito per ultimo, dopo aver acceso e fatto bollire l’acqua.'
+  },
+  {
+    id: 'email',
+    steps: ['Apri il programma di posta','Premi Invia','Scrivi il messaggio','Allega il file promesso'],
+    wrongStep: 2,
+    correctOrder: [1, 3, 4, 2],
+    rationale: 'Il passo 2 va eseguito per ultimo, dopo aver scritto e allegato il file.'
+  },
+  {
+    id: 'cake_err',
+    steps: ['Mescola gli ingredienti nella ciotola','Inforna l’impasto','Pesa gli ingredienti sul tavolo','Sforna la torta cotta'],
+    wrongStep: 3,
+    correctOrder: [3, 1, 2, 4],
+    rationale: 'Il passo 3 va eseguito per primo, prima di mescolare e infornare.'
+  },
+  {
+    id: 'photo',
+    steps: ['Inquadra il soggetto nel mirino','Metti a fuoco e scatta la foto','Togli il tappo dall’obiettivo','Controlla la foto scattata'],
+    wrongStep: 3,
+    correctOrder: [3, 1, 2, 4],
+    rationale: 'Il passo 3 va eseguito per primo, prima di inquadrare e scattare.'
+  },
+  {
+    id: 'letter',
+    steps: ['Scrivi la lettera su carta','Chiudi e affranca la busta','Spedisci la busta','Inserisci la lettera nella busta'],
+    wrongStep: 4,
+    correctOrder: [1, 4, 2, 3],
+    rationale: 'Il passo 4 va eseguito subito dopo il passo 1, prima di chiudere e spedire la busta.'
+  }
+];
+
+const TRANSFER_FLEX_SCENARIOS = [
+  (rng = Math.random) => {
+    const rain = rng() < 0.5;
+    const strike = rain ? rng() < 0.65 : false;
+    const ans = !rain ? 'Bici' : strike ? 'Auto' : 'Bus';
+    const cond = !rain ? 'C’è il sole' : strike ? 'Piove e c’è sciopero dei bus' : 'Piove e il bus funziona regolarmente';
+    return {
+      variant: `rain_${rain?1:0}_st_${strike?1:0}`,
+      q: `Vai in bici (15 min); se piove prendi il bus (25 min); se il bus sciopera usi l’auto (20 min). ${cond}. Che cosa usi?`,
+      a: ans,
+      opts: uniqueOpts(ans, ['Bici','Bus','Auto'], 3, rng),
+      ms: 45000
+    };
+  },
+  (rng = Math.random) => {
+    const amount = 2 + rnd(10, rng);
+    const hasCash = rng() < 0.45;
+    const ans = amount < 5 ? (hasCash ? 'Contanti' : 'Carta') : 'Carta';
+    return {
+      variant: `pay_${amount<5?'lt5':'ge5'}_c${hasCash?1:0}`,
+      q: `Paghi con carta; sotto 5 € usi contanti; se non hai contanti paghi comunque con carta. Spesa: ${amount} €. Hai contanti? ${hasCash ? 'Sì' : 'No'}. Come paghi?`,
+      a: ans,
+      opts: uniqueOpts(ans, ['Carta','Contanti','Non paghi'], 3, rng),
+      ms: 45000
+    };
+  },
+  (rng = Math.random) => {
+    const online = rng() < 0.5;
+    const urgent = rng() < 0.5;
+    const ans = online ? 'Email' : urgent ? 'Telefono' : 'Messaggio cartaceo';
+    const cond = `La rete internet ${online ? 'funziona' : 'è assente'}. L’avviso ${urgent ? 'è urgente' : 'non è urgente'}.`;
+    return {
+      variant: `msg_o${online?1:0}_u${urgent?1:0}`,
+      q: `Invii comunicazioni per email; senza rete telefoni se è urgente, altrimenti lasci un messaggio cartaceo. ${cond} Cosa usi?`,
+      a: ans,
+      opts: uniqueOpts(ans, ['Email','Telefono','Messaggio cartaceo'], 3, rng),
+      ms: 45000
+    };
+  }
+];
+
+const makeOrder = (q, steps, ms = 50000, variant = 'order', rng = Math.random) => ({
+  type: 'order', variant, q: String(q), opts: shuffle(steps.map(String), rng), a: steps.join('>'), ms
+});
+const makeChoice = (q, a, rawOpts, ms = 30000, maxOpts = 4, variant = 'choice', rng = Math.random) => ({
+  type: 'choice', variant, q: String(q), a: String(a),
+  opts: uniqueOpts(a, rawOpts, Math.min(maxOpts, Math.max(2, new Set(rawOpts.map(String)).size)), rng), ms
+});
+const makeChoiceFixed = (q, a, fixedOpts, ms = 30000, variant = 'choice_fixed') => ({
+  type: 'choice', fixedOrder: true, variant, q: String(q), a: String(a), opts: fixedOpts.map(String), ms
+});
+const makeStreamItem = (lv, q, isTarget, go, rng = Math.random) => ({
+  type: 'stream',
+  variant: isTarget ? 'target' : 'distractor',
+  isTarget,
+  q: String(q),
+  flash: isTarget ? 'X' : pick(STREAM_DISTRACTORS, rng),
+  a: String(Boolean(go(isTarget))),
+  ms: clamp(1600 - lv * 160, 800, 1500)
+});
+
+/* Catalogo 23 esercizi v0.4 */
+const EX = {
+  seq: {
+    dom: 'M', name: 'Cifre in sequenza', secondary: 'Attenzione focalizzata', cat: 'B', isStream: false,
+    instructions: 'Osserva le cifre una alla volta e riscrivile nello stesso ordine.',
+    levelsDesc: 'Lv 1–5: da 4 a 8 cifre (seriale).', size: 4, confounders: 'Stanchezza, chunking verbale, digitazione.',
+    make: (lv, _ctx, rng = Math.random) => {
+      const a = digitsNoRun(3 + clamp(lv, 1, 5), rng);
+      return { type: 'text', variant: `seq_len_${a.length}`, inputMode: 'numeric', seqFlash: [...a], stepMs: 850, fms: a.length * 850, q: 'Scrivi le cifre nello stesso ordine', a, ms: 30000 };
+    }
+  },
+  sort: {
+    dom: 'M', name: 'Riordino in memoria', secondary: 'Controllo esecutivo', cat: 'B', isStream: false,
+    instructions: 'Osserva le cifre una alla volta e riscrivile in ordine crescente.',
+    levelsDesc: 'Lv 1–5: da 3 a 7 cifre distinte.', size: 4, confounders: 'Familiarità numerica, digitazione mobile.',
+    make: (lv, _ctx, rng = Math.random) => {
+      const d = distinctDigits(2 + clamp(lv, 1, 5), rng);
+      return { type: 'text', variant: `sort_len_${d.length}`, inputMode: 'numeric', seqFlash: [...d], stepMs: 900, fms: d.length * 900, q: 'Scrivi le cifre in ordine crescente', a: [...d].sort().join(''), ms: 35000 };
+    }
+  },
+  words_free: {
+    dom: 'M', name: 'Parole: richiamo libero', secondary: 'Attenzione divisa (calcolo intermedio separato)', cat: 'B', isStream: false,
+    instructions: 'Memorizza le parole, risolvi il calcolo intermedio e riscrivi solo le parole che ricordi.',
+    levelsDesc: 'Lv 1–5: 3–7 parole (normalizzazione punteggiatura e accenti italiani).', size: 4, confounders: 'Errori di battitura, interferenza proattiva.',
+    make: (lv, _ctx, rng = Math.random) => {
+      const L = clamp(lv, 1, 5), count = 2 + L;
+      const targets = shuffle(WORDS, rng).slice(0, count);
+      const midA = 2 + rnd(4 + L * 3, rng), midB = 2 + rnd(3 + L * 2, rng), isMul = L >= 3;
+      return {
+        type: 'words_free', variant: `wf_${count}`, inputMode: 'text',
+        flash: targets.join('\n'), fms: targets.length * 1500,
+        mid: { q: isMul ? `Attività intermedia: ${midA} × ${midB}` : `Attività intermedia: ${midA} + ${midB}`, a: String(isMul ? midA * midB : midA + midB), ms: 15000, inputMode: 'numeric' },
+        q: 'Scrivi solo le parole che ricordi, separate da spazi', targets, a: targets.join(' '), ms: 60000
+      };
+    }
+  },
+  words_rec: {
+    dom: 'M', name: 'Parole: riconoscimento', secondary: 'Attenzione divisa (calcolo intermedio separato)', cat: 'B', isStream: false,
+    instructions: 'Memorizza le parole, risolvi il calcolo intermedio e seleziona solo quelle già viste (50% target, 50% distrattori).',
+    levelsDesc: 'Lv 1–5: 3+3 fino a 7+7 parole.', size: 4, confounders: 'Familiarità lessicale, bias di risposta.',
+    make: (lv, _ctx, rng = Math.random) => {
+      const L = clamp(lv, 1, 5), count = 2 + L;
+      const pool = shuffle(WORDS, rng), targets = pool.slice(0, count), lures = pool.slice(count, count * 2);
+      const midA = 2 + rnd(4 + L * 3, rng), midB = 2 + rnd(3 + L * 2, rng), isMul = L >= 3;
+      return {
+        type: 'words_rec', variant: `wr_${count}`,
+        flash: targets.join('\n'), fms: targets.length * 1500,
+        mid: { q: isMul ? `Attività intermedia: ${midA} × ${midB}` : `Attività intermedia: ${midA} + ${midB}`, a: String(isMul ? midA * midB : midA + midB), ms: 15000, inputMode: 'numeric' },
+        q: 'Seleziona SOLO le parole presenti nella lista iniziale', targets, opts: shuffle([...targets, ...lures], rng), a: [...targets].sort().join('|'), ms: 60000
+      };
+    }
+  },
+  find: {
+    dom: 'A', name: 'Ricerca selettiva di simboli', secondary: 'Elaborazione visiva e conteggio', cat: 'B', isStream: false,
+    instructions: 'Conta quanti simboli ◆ compaiono nella griglia.',
+    levelsDesc: 'Lv 1–5: griglie CSS da 24 a 56 simboli.', size: 4, confounders: 'Dimensione display, luminosità.',
+    make: (lv, _ctx, rng = Math.random) => {
+      const L = clamp(lv, 1, 5), total = 16 + L * 8;
+      const g = Array.from({length: total}, () => pick(['◆','◇','◇','○'], rng));
+      if (!g.includes('◆')) g[rnd(total, rng)] = '◆';
+      const cnt = g.filter(c => c === '◆').length;
+      const dist = [cnt + 1, cnt + 2, cnt - 1, cnt + 3, cnt - 2].filter(x => x >= 1 && x !== cnt);
+      return { type: 'choice', variant: `find_${total}`, gridSymbols: g, q: 'Quanti simboli ◆ vedi nella griglia?', a: String(cnt), opts: uniqueOpts(cnt, dist, 4, rng), ms: 35000 };
+    }
+  },
+  odd: {
+    dom: 'A', name: 'Elemento anomalo', secondary: 'Discriminazione percettiva', cat: 'B', isStream: false,
+    instructions: 'Esamina la griglia e tocca direttamente il simbolo diverso dagli altri.',
+    levelsDesc: 'Lv 1–5: 9–25 celle con coppie graduate.', size: 4, confounders: 'Contrasto display, acuità visiva.',
+    make: (lv, _ctx, rng = Math.random) => {
+      const L = clamp(lv, 1, 5);
+      const count = L === 1 ? 9 : L === 2 ? 12 : L === 3 ? 16 : L === 4 ? 20 : 25;
+      const pairPool = L <= 2 ? [['M','N'],['C','G'],['E','F']] : [['O','Q'],['b','d'],['8','3'],['P','R']];
+      const [base, odd] = pick(pairPool, rng);
+      const idx = rnd(count, rng);
+      const cells = Array.from({length: count}, (_, i) => i === idx ? odd : base);
+      return { type: 'odd_grid', variant: `odd_${count}_${base}${odd}`, cells, q: 'Tocca il simbolo diverso dagli altri', a: String(idx), ms: 25000 };
+    }
+  },
+  watch: {
+    dom: 'A', name: 'Attenzione sostenuta', secondary: 'Vigilanza continua', cat: 'B', isStream: true,
+    instructions: 'Tocca SOLO quando compare X. Non toccare per le altre lettere. Pausa neutra tra stimoli.',
+    levelsDesc: 'Lv 1–5: finestra 1440–800 ms, 20 stimoli (6 bersagli). Valutazione su sensibilità e specificità.',
+    size: 20, targetRatio: 0.30, confounders: 'Latenza touch, distrazioni esterne.',
+    make: (lv, isTarget = null, rng = Math.random) => {
+      const t = isTarget === null ? rng() < 0.3 : Boolean(isTarget);
+      return makeStreamItem(clamp(lv, 1, 5), 'Tocca SOLO quando compare X', t, x => x, rng);
+    }
+  },
+  num: {
+    dom: 'R', name: 'Sequenze numeriche', secondary: 'Calcolo mentale', cat: 'B', isStream: false,
+    instructions: 'Individua la regola della serie e scegli il numero che la completa.',
+    levelsDesc: 'Lv 1–5: progressioni crescenti.', size: 4, confounders: 'Confidenza con progressioni aritmetiche.',
+    make: (lv, _ctx, rng = Math.random) => {
+      const L = clamp(lv, 1, 5);
+      let seq = [], stepHint = 2, variant = `num_lv${L}`;
+      if (L <= 2) {
+        const s = 1 + rnd(10, rng), d = 1 + rnd(2 + L, rng); seq = [s];
+        for (let i = 0; i < 4; i++) seq.push(seq[i] + d); stepHint = d; variant = 'num_const';
+      } else if (L === 3) {
+        const s = 1 + rnd(8, rng), d = 1 + rnd(3, rng); seq = [s];
+        for (let i = 0; i < 4; i++) seq.push(seq[i] + d + i); stepHint = d + 3; variant = 'num_inc';
+      } else if (L === 4) {
+        const s = 2 + rnd(6, rng), a = 2 + rnd(3, rng), b = 1 + rnd(4, rng); seq = [s];
+        for (let i = 0; i < 4; i++) seq.push(seq[i] + (i % 2 === 0 ? a : b)); stepHint = a; variant = 'num_alt';
+      } else {
+        const s = 1 + rnd(4, rng), k = 1 + rnd(3, rng); seq = [s];
+        for (let i = 0; i < 4; i++) seq.push(seq[i] * 2 + k); stepHint = seq[3] - seq[2]; variant = 'num_dbl';
+      }
+      const a = seq.pop();
+      const dist = [a + stepHint, a - stepHint, a + 1, a - 1, a + stepHint + 2].filter(x => x > 0 && x !== a);
+      return makeChoice(seq.join(', ') + ', ?', a, dist, 35000, 4, variant, rng);
+    }
+  },
+  shape: {
+    dom: 'R', name: 'Relazioni tra forme', secondary: 'Attenzione visiva', cat: 'B', isStream: false,
+    instructions: 'Osserva lo schema ripetuto di simboli e scegli quale forma segue.',
+    levelsDesc: 'Lv 1: AB · Lv 2: ABC · Lv 3: ABCD · Lv 4: ABAC · Lv 5: AABCC/AABBC.', size: 4, confounders: 'Discriminazione forme.',
+    make: (lv, _ctx, rng = Math.random) => {
+      const L = clamp(lv, 1, 5), b = shuffle(SHAPES, rng);
+      let pat, variant;
+      if (L === 1) { pat = [b[0], b[1]]; variant = 'pat_AB'; }
+      else if (L === 2) { pat = [b[0], b[1], b[2]]; variant = 'pat_ABC'; }
+      else if (L === 3) { pat = [b[0], b[1], b[2], b[3]]; variant = 'pat_ABCD'; }
+      else if (L === 4) { pat = [b[0], b[1], b[0], b[2]]; variant = 'pat_ABAC'; }
+      else { const tri = rng() < 0.5; pat = tri ? [b[0], b[0], b[1], b[2], b[2]] : [b[0], b[0], b[1], b[1], b[2]]; variant = tri ? 'pat_AABCC' : 'pat_AABBC'; }
+      const seq = Array.from({length: L <= 3 ? 8 : 9}, (_, i) => pat[i % pat.length]);
+      const a = seq.pop();
+      return makeChoice(seq.join(' ') + '  ?', a, SHAPES, 30000, 4, variant, rng);
+    }
+  },
+  logic: {
+    dom: 'R', name: 'Deduzioni transitive', secondary: 'Memoria di lavoro', cat: 'B', isStream: false,
+    instructions: 'Leggi tutte le relazioni e rispondi alla domanda deduttiva.',
+    levelsDesc: 'Lv 1–5: 3–5 persone, confronti estremi e a coppie.', size: 4, confounders: 'Comprensione verbale.',
+    make: (lv, _ctx, rng = Math.random) => {
+      const L = clamp(lv, 1, 5), nCount = L <= 2 ? 3 : L <= 4 ? 4 : 5;
+      const chain = shuffle(NAMES, rng).slice(0, nCount);
+      const clues = shuffle(chain.slice(1).map((x, i) => `${chain[i]} è più alto/a di ${x}`), rng);
+      if (L >= 3 && rng() < 0.5) {
+        const i = rnd(nCount - 2, rng), j = i + 2 + rnd(nCount - i - 2, rng), swapped = rng() < 0.5;
+        const first = swapped ? chain[j] : chain[i], second = swapped ? chain[i] : chain[j];
+        return makeChoiceFixed(clues.join('. ') + `.\nÈ vero che ${first} è più alto/a di ${second}?`, swapped ? 'No' : 'Sì', ['Sì', 'No'], 45000, `logic_pair_${nCount}`);
+      }
+      const askHigh = rng() < 0.5;
+      return makeChoice(clues.join('. ') + `.\nChi è ${askHigh ? 'il più alto' : 'il più basso'}?`, askHigh ? chain[0] : chain[chain.length - 1], chain, 45000, chain.length, `logic_ext_${nCount}`, rng);
+    }
+  },
+  rule: {
+    dom: 'R', name: 'Inferenza di regola', secondary: 'Ragionamento numerico', cat: 'C', isStream: false,
+    instructions: 'Osserva gli esempi di trasformazione e applica la stessa regola al numero finale.',
+    levelsDesc: 'Lv 1–5: parametri m, k crescenti.', size: 4, confounders: 'Algebra mentale di base.',
+    make: (lv, _ctx, rng = Math.random) => {
+      const L = clamp(lv, 1, 5), m = 2 + rnd(Math.max(1, L), rng), k = L === 1 ? 0 : 1 + rnd(L + 2, rng);
+      const f = x => x * m + k, xs = shuffle([1,2,3,4,5,6], rng).slice(0, 3).sort((x, y) => x - y), target = 7 + rnd(4, rng), a = f(target);
+      const dist = [a + m, a - m, a + 1, a - 1, a + k + 2].filter(x => x > 0 && x !== a);
+      return makeChoice(`${xs.map(x => `${x} → ${f(x)}`).join('\n')}\n${target} → ?`, a, dist, 40000, 4, `rule_m${m}_k${k>0?1:0}`, rng);
+    }
+  },
+  same: {
+    dom: 'V', name: 'Confronto rapido di simboli', secondary: 'Attenzione selettiva', cat: 'B', isStream: false,
+    instructions: 'Confronta le due stringhe: Uguali (sinistra) o Diversi (destra).',
+    levelsDesc: 'Lv 1–5: 4–8 cifre; pulsanti fissi.', size: 8, confounders: 'Latenza touch.',
+    make: (lv, _ctx, rng = Math.random) => {
+      const L = clamp(lv, 1, 5), a = digitsNoRun(3 + L, rng), eq = rng() < 0.5;
+      let b = a;
+      if (!eq) { const i = rnd(a.length, rng); b = a.slice(0, i) + ((+a[i] + 1 + rnd(9, rng)) % 10) + a.slice(i + 1); }
+      return makeChoiceFixed(`${a}\n${b}`, eq ? 'Uguali' : 'Diversi', ['Uguali', 'Diversi'], clamp(7000 - L * 700, 3200, 6500), eq ? 'same_eq' : 'same_diff');
+    }
+  },
+  parity: {
+    dom: 'V', name: 'Classificazione rapida', secondary: 'Elaborazione numerica', cat: 'B', isStream: false,
+    instructions: 'Indica rapidamente: Pari (sinistra) o Dispari (destra). Posizione fissa.',
+    levelsDesc: 'Lv 1–5: grandezza crescente, finestra 4,5–2,5 s.', size: 8, confounders: 'Velocità motoria del pollice.',
+    make: (lv, _ctx, rng = Math.random) => {
+      const L = clamp(lv, 1, 5), maxVal = L === 1 ? 20 : L === 2 ? 99 : L === 3 ? 499 : L === 4 ? 999 : 9999;
+      const n = 1 + rnd(maxVal, rng), even = n % 2 === 0;
+      return makeChoiceFixed(`Pari o Dispari?\n${n}`, even ? 'Pari' : 'Dispari', ['Pari', 'Dispari'], clamp(5000 - L * 500, 2400, 4800), even ? 'par_even' : 'par_odd');
+    }
+  },
+  match: {
+    dom: 'V', name: 'Corrispondenza simbolo-cifra', secondary: 'Apprendimento associativo', cat: 'B', isStream: false,
+    instructions: 'Usa la legenda fissa in alto e tocca la cifra abbinata al simbolo.',
+    levelsDesc: 'Lv 1–2: 4 simboli; Lv 3–5: 5 simboli; legenda costante per blocco.', size: 8, confounders: 'Latenza touch.',
+    make: (lv, ctx = null, rng = Math.random) => {
+      const L = clamp(lv, 1, 5), kCount = L <= 2 ? 4 : 5;
+      const useCtx = ctx && Array.isArray(ctx.syms) && Array.isArray(ctx.vals) && ctx.syms.length === kCount;
+      const syms = useCtx ? ctx.syms : shuffle(['▲','■','●','◆','★','✚'], rng).slice(0, kCount);
+      const vals = useCtx ? ctx.vals : shuffle([1,2,3,4,5,6,7,8,9], rng).slice(0, kCount);
+      const key = syms.map((s, i) => `${s}=${vals[i]}`).join('   ');
+      const idx = rnd(kCount, rng), target = syms[idx], ans = vals[idx];
+      const sortedVals = [...vals].sort((a, b) => a - b);
+      const opts = sortedVals.length <= 4 ? sortedVals.map(String) : uniqueOpts(ans, vals.filter(v => v !== ans), 4, rng).sort((a, b) => Number(a) - Number(b));
+      return { type: 'choice', fixedOrder: true, variant: `match_${kCount}`, blockCtx: { syms, vals }, key, q: target, a: String(ans), opts, ms: clamp(8000 - L * 800, 3800, 7500) };
+    }
+  },
+  switch: {
+    dom: 'E', name: 'Cambio di regola', secondary: 'Flessibilità cognitiva (task switching)', cat: 'B', isStream: false, isSwitch: true,
+    instructions: 'Pulsanti fissi: Sinistra / Destra.\nPARITÀ → Sinistra = Dispari, Destra = Pari\nGRANDEZZA → Sinistra = <5, Destra = >5',
+    levelsDesc: 'Lv 1–5: blocco bilanciato di 16 prove (switch/repeat e regole bilanciate).', size: 16, confounders: 'Latenza motoria.',
+    make: (lv, ctx = null, rng = Math.random) => {
+      const L = clamp(lv, 1, 5), n = pick([1,2,3,4,6,7,8,9], rng);
+      let rule, isSwitch;
+      if (ctx && ctx.rule) {
+        rule = ctx.rule;
+        isSwitch = ctx.isSwitch;
+      } else {
+        const prevRule = ctx && ctx.prevRule ? ctx.prevRule : null;
+        rule = prevRule === null ? (rng() < 0.5 ? 'parity' : 'magnitude') : (rng() < 0.5 ? prevRule : (prevRule === 'parity' ? 'magnitude' : 'parity'));
+        isSwitch = prevRule === null ? null : rule !== prevRule;
+      }
+      const byParity = rule === 'parity';
+      const a = byParity ? (n % 2 !== 0 ? 'Sinistra' : 'Destra') : (n < 5 ? 'Sinistra' : 'Destra');
+      const cue = byParity ? 'PARITÀ (Dispari ← | → Pari)' : 'GRANDEZZA (<5 ← | → >5)';
+      return {
+        ...makeChoiceFixed(`${cue}\n${n}`, a, ['Sinistra', 'Destra'], clamp(6500 - L * 650, 3200, 6000), isSwitch === null ? `sw_first_${rule}` : isSwitch ? `sw_change_${rule}` : `sw_repeat_${rule}`),
+        rule, isSwitch, stimVal: n
+      };
+    }
+  },
+  stop: {
+    dom: 'E', name: 'Inibizione della risposta', secondary: 'Attenzione sostenuta', cat: 'B', isStream: true,
+    instructions: 'Tocca per OGNI lettera, TRANNE quando compare X. Pausa neutra tra stimoli.',
+    levelsDesc: 'Lv 1–5: finestra 1440–800 ms, 20 stimoli (6 No-Go). Valutazione su sensibilità e specificità.',
+    size: 20, targetRatio: 0.30, confounders: 'Latenza touch, impulsività.',
+    make: (lv, isNoGo = null, rng = Math.random) => {
+      const t = isNoGo === null ? rng() < 0.3 : Boolean(isNoGo);
+      return makeStreamItem(clamp(lv, 1, 5), 'Tocca SEMPRE, TRANNE quando compare X', t, x => !x, rng);
+    }
+  },
+  plan: {
+    dom: 'E', name: 'Pianificazione sequenziale', secondary: 'Ragionamento pratico', cat: 'C', isStream: false,
+    instructions: 'Tocca le fasi nell’ordine corretto. Usa "Annulla ultimo" in caso di tocco accidentale.',
+    levelsDesc: 'Lv 1–2: 4 fasi; Lv 3–5: 5 fasi (8 scenari).', size: 4, confounders: 'Familiarità con lo scenario.',
+    make: (lv, _ctx, rng = Math.random) => {
+      const L = clamp(lv, 1, 5), sc = pick(PLAN_SCENARIOS, rng), steps = L <= 2 ? sc.steps.slice(0, 4) : sc.steps;
+      return makeOrder('Tocca le fasi nell’ordine corretto', steps, 50000, `plan_${sc.id}_${steps.length}`, rng);
+    }
+  },
+  limit: {
+    dom: 'E', name: 'Ottimizzazione con vincoli', secondary: 'Calcolo mentale', cat: 'C', isStream: false,
+    instructions: 'Con il budget indicato, scegli la coppia che spende di più SENZA superare il budget.',
+    levelsDesc: 'Lv 1–5: budget crescenti.', size: 4, confounders: 'Calcolo mentale rapido.',
+    make: (lv, _ctx, rng = Math.random) => {
+      const L = clamp(lv, 1, 5), budget = 14 + L * 6 + rnd(5, rng), bestSum = budget - rnd(3, rng);
+      const xBest = 3 + rnd(Math.max(2, Math.floor(bestSum / 2) - 2), rng), yBest = bestSum - xBest, correctStr = `${xBest} + ${yBest}`;
+      const candidates = new Set();
+      const overSum = budget + 1 + rnd(3, rng), xo = Math.max(2, xBest + 1), yo = overSum - xo;
+      if (yo > 0) candidates.add(`${xo} + ${yo}`);
+      for (const gap of [1, 2, 3, 4, 5]) {
+        const subSum = bestSum - gap; if (subSum < 5) continue;
+        const xs = clamp(xBest + (gap % 2 === 0 ? -1 : 1), 2, subSum - 2), ys = subSum - xs;
+        if (ys > 0 && xs + ys < bestSum) candidates.add(`${xs} + ${ys}`);
+      }
+      return makeChoice(`Budget massimo: ${budget} €.\nScegli la coppia di 2 articoli che spende di più SENZA superare il budget.`, correctStr, [...candidates], 45000, 4, `limit_lv${L}`, rng);
+    }
+  },
+  tInstr: {
+    dom: 'T', name: 'Istruzioni multiple', secondary: 'Memoria verbale seriale', cat: 'C', isStream: false,
+    instructions: 'Leggi le azioni e riordinale esattamente come presentate.',
+    levelsDesc: '4 azioni da repertorio dedicato.', size: 1, confounders: 'Distrazioni esterne.',
+    make: (_lv, _ctx, rng = Math.random) => {
+      const steps = shuffle(TRANSFER_INSTR_POOL, rng).slice(0, 4);
+      return {...makeOrder('Ripeti le azioni nell’ordine esatto letto', steps, 45000, 'tInstr', rng), flash: steps.join('\n'), fms: 7000};
+    }
+  },
+  tOrg: {
+    dom: 'T', name: 'Organizzare un’attività nuova', secondary: 'Pianificazione applicata', cat: 'C', isStream: false,
+    instructions: 'Disponi in ordine logico le fasi di una procedura pratica.',
+    levelsDesc: '4 scenari distinti.', size: 1, confounders: 'Esperienza nello scenario.',
+    make: (_lv, _ctx, rng = Math.random) => {
+      const sc = pick(TRANSFER_ORG_SCENARIOS, rng);
+      return makeOrder(sc.q, sc.steps, 55000, `tOrg_${sc.id}`, rng);
+    }
+  },
+  tErr: {
+    dom: 'T', name: 'Errore in un procedimento', secondary: 'Monitoraggio logico', cat: 'C', isStream: false,
+    instructions: 'Individua l’unico passo fuori posto nella procedura (spostandolo al punto giusto l’intera sequenza diventa corretta).',
+    levelsDesc: '6 scenari non ambigui (posizioni errore 1, 2, 3, 4).', size: 1, confounders: 'Esperienza pratica.',
+    make: (_lv, _ctx, rng = Math.random) => {
+      const sc = pick(TRANSFER_ERR_SCENARIOS, rng);
+      const q = sc.steps.map((st, i) => `${i + 1}. ${st}`).join('\n') + '\nQuale passo è fuori posto?';
+      return { ...makeChoiceFixed(q, sc.wrongStep, ['1', '2', '3', '4'], 45000, `tErr_${sc.id}_p${sc.wrongStep}`), rationale: sc.rationale };
+    }
+  },
+  tInfo: {
+    dom: 'T', name: 'Gestione informazioni e vincoli', secondary: 'Calcolo applicato', cat: 'C', isStream: false,
+    instructions: 'Integra viaggio, preparazione e margine e calcola l’orario esatto di partenza.',
+    levelsDesc: 'Valori randomizzati.', size: 1, confounders: 'Aritmetica sugli orari.',
+    make: (_lv, _ctx, rng = Math.random) => {
+      const h = 9 + rnd(8, rng), m = 15 + rnd(5, rng) * 5, v = 10 + rnd(5, rng) * 5, margin = pick([5, 10, 15], rng), totMin = m + v + margin;
+      const fmtClock = mins => `${String(Math.floor(mins / 60) % 24).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
+      const arr = h * 60, a = fmtClock(arr - totMin);
+      const dist = [fmtClock(arr - (m + v)), fmtClock(arr - (m + margin)), fmtClock(arr - totMin - 10), fmtClock(arr - totMin + 5)].filter(x => x !== a);
+      return makeChoice(`Devi arrivare alle ${fmtClock(arr)}.\nViaggio: ${m} min. Preparazione: ${v} min. Margine desiderato: ${margin} min.\nA che ora devi iniziare?`, a, dist, 60000, 4, 'tInfo_clock', rng);
+    }
+  },
+  tFlex: {
+    dom: 'T', name: 'Cambio di strategia', secondary: 'Ragionamento condizionale', cat: 'C', isStream: false,
+    instructions: 'Applica le regole condizionali alla situazione corrente.',
+    levelsDesc: '3 scenari parametrici.', size: 1, confounders: 'Comprensione del testo.',
+    make: (_lv, _ctx, rng = Math.random) => ({ type: 'choice', ...pick(TRANSFER_FLEX_SCENARIOS, rng)(rng) })
+  }
+};
+
+const scoreWordsFree = (targets, response) => {
+  const targetNorm = targets.map(normalizeItalianWord);
+  const rawTokens = normTokens(response);
+  if (!rawTokens.length) {
+    return {
+      acc: 0, hits: 0, missedTargets: targetNorm.length, totalTargets: targetNorm.length,
+      intrusions: 0, duplicates: 0, intrusionDuplicates: 0, orderAcc: null, empty: true
+    };
+  }
+  const seen = new Set();
+  const uniqueTokens = [];
+  let duplicates = 0, intrusionDuplicates = 0;
+  for (const tok of rawTokens) {
+    if (seen.has(tok)) {
+      duplicates++;
+      if (!targetNorm.includes(tok)) intrusionDuplicates++;
+    } else {
+      seen.add(tok);
+      uniqueTokens.push(tok);
+    }
+  }
+  const hits = uniqueTokens.filter(w => targetNorm.includes(w));
+  const intrusions = uniqueTokens.filter(w => !targetNorm.includes(w));
+  const denom = Math.max(targetNorm.length, hits.length + intrusions.length);
+  const acc = denom ? hits.length / denom : 0;
+
+  let orderAcc = null;
+  if (hits.length >= 2) {
+    const idxs = hits.map(w => targetNorm.indexOf(w));
+    let concordant = 0, totalPairs = 0;
+    for (let i = 0; i < idxs.length; i++) {
+      for (let j = i + 1; j < idxs.length; j++) {
+        totalPairs++;
+        if (idxs[i] < idxs[j]) concordant++;
+      }
+    }
+    orderAcc = totalPairs ? concordant / totalPairs : 1;
+  }
+  return {
+    acc: clamp(acc, 0, 1),
+    hits: hits.length,
+    missedTargets: targetNorm.length - hits.length,
+    totalTargets: targetNorm.length,
+    intrusions: intrusions.length,
+    duplicates,
+    intrusionDuplicates,
+    orderAcc,
+    empty: false
+  };
+};
+
+const scoreWordsRec = (targets, opts, selectedArr) => {
+  const tSet = new Set(targets.map(normalizeItalianWord));
+  const sSet = new Set((selectedArr || []).map(normalizeItalianWord));
+  let tp = 0, fp = 0, fn = 0, tn = 0;
+  for (const w of opts) {
+    const wl = normalizeItalianWord(w);
+    const isT = tSet.has(wl), isS = sSet.has(wl);
+    if (isT && isS) tp++;
+    else if (!isT && isS) fp++;
+    else if (isT && !isS) fn++;
+    else tn++;
+  }
+  const sensitivity = (tp + fn) ? tp / (tp + fn) : 0;
+  const specificity = (tn + fp) ? tn / (tn + fp) : 0;
+  return { acc: clamp(0.5 * (sensitivity + specificity), 0, 1), tp, fp, fn, tn, sensitivity, specificity, intrusions: fp };
+};
+
+const ExerciseEngine = {
+  listByDomain: dom => Object.keys(EX).filter(id => EX[id].dom === dom),
+  trainingIds: () => Object.keys(EX).filter(id => EX[id].dom !== 'T'),
+  transferIds: () => Object.keys(EX).filter(id => EX[id].dom === 'T'),
+  make: (id, lv, ctx = null, rng = Math.random) => {
+    if (!EX[id]) throw new Error(`Esercizio sconosciuto: ${id}`);
+    return EX[id].make(clamp(lv, 1, 5), ctx, rng);
+  },
+  score(it, resp) {
+    if (it.type === 'stream') {
+      const tapped = resp !== null;
+      const shouldTap = it.a === 'true';
+      let outcome;
+      if (shouldTap && tapped) outcome = 'hit';
+      else if (shouldTap && !tapped) outcome = 'miss';
+      else if (!shouldTap && tapped) outcome = 'fa';
+      else outcome = 'cr';
+      const acc = (outcome === 'hit' || outcome === 'cr') ? 1 : 0;
+      const errType = outcome === 'miss' ? 'omission' : outcome === 'fa' ? 'commission' : null;
+      return { acc, outcome, errType, meta: null };
+    }
+    if (it.type === 'words_free') {
+      const r = scoreWordsFree(it.targets, resp);
+      const outcome = r.empty ? 'om' : r.acc === 1 ? 'ok' : 'err';
+      const errType = r.empty ? 'omission' : r.intrusions > 0 ? 'intrusion' : r.missedTargets > 0 ? 'content' : null;
+      return { acc: r.acc, outcome, errType, meta: { recallMode: 'free', hits: r.hits, missedTargets: r.missedTargets, totalTargets: r.totalTargets, intrusions: r.intrusions, duplicates: r.duplicates, intrusionDuplicates: r.intrusionDuplicates, orderAcc: r.orderAcc } };
+    }
+    if (it.type === 'words_rec') {
+      const selected = Array.isArray(resp) ? resp : String(resp ?? '').split('|').filter(Boolean);
+      const r = scoreWordsRec(it.targets, it.opts, selected);
+      const outcome = r.acc === 1 ? 'ok' : 'err';
+      const errType = r.fp > 0 ? 'commission' : r.fn > 0 ? 'content' : null;
+      return { acc: r.acc, outcome, errType, meta: { recallMode: 'rec', tp: r.tp, fp: r.fp, fn: r.fn, tn: r.tn, sensitivity: r.sensitivity, specificity: r.specificity, intrusions: r.intrusions } };
+    }
+    const cleanResp = String(resp ?? '').trim(), cleanAns = String(it.a).trim();
+    const ok = cleanResp === cleanAns;
+    let errType = null;
+    if (!ok) {
+      if (it.type === 'order') errType = 'order';
+      else if (it.variant && it.variant.startsWith('sort_')) errType = [...cleanResp].sort().join('') === cleanAns ? 'order' : 'content';
+      else errType = 'wrong_choice';
+    }
+    return { acc: ok ? 1 : 0, outcome: ok ? 'ok' : 'err', errType, meta: null };
+  }
+};
+
+/* ============================================================================
+ * 4. ARCHIVIAZIONE E MIGRAZIONE SICURA v1/v2/v3 -> v4 (StorageManager)
+ * ========================================================================== */
+const blankDb = () => ({
+  v: SCHEMA_VERSION,
+  createdAt: Date.now(),
+  trials: [],
+  sessions: [],
+  levels: {},
+  history: [],
+  run: null,
+  assessment: null,
+  externalAssessments: [],
+  profileConfig: BaselineManager.defaultConfig(),
+  archivedIncomplete: [],
+  migrationLog: []
+});
+
+const mapLegacyExId = (exId, trial) => {
+  if (exId === 'words') {
+    const mode = trial && trial.meta && trial.meta.recallMode === 'rec' ? 'rec' : 'free';
+    return mode === 'rec' ? 'words_rec' : 'words_free';
+  }
+  return EX[exId] ? exId : null;
+};
+
+const validTrial = t => Boolean(
+  t && typeof t === 'object' &&
+  typeof t.ex === 'string' && (EX[t.ex] || t.ex === 'words') &&
+  isNum(t.acc) && t.acc >= 0 && t.acc <= 1 &&
+  (t.ms === null || (isNum(t.ms) && t.ms >= 0)) &&
+  isNum(t.lv) && t.lv >= 1 && t.lv <= 5 &&
+  isNum(t.s) &&
+  (t.om === undefined || typeof t.om === 'boolean')
+);
+
+const validSession = s => Boolean(
+  s && typeof s === 'object' && isNum(s.s) &&
+  (s.q === undefined || s.q === null || (isNum(s.q) && s.q >= 1 && s.q <= 5)) &&
+  (s.f === undefined || s.f === null || (isNum(s.f) && s.f >= 1 && s.f <= 5)) &&
+  (s.c === undefined || s.c === null || (isNum(s.c) && s.c >= 1 && s.c <= 5)) &&
+  (s.n === undefined || typeof s.n === 'boolean') &&
+  (s.int === undefined || (isNum(s.int) && s.int >= 0)) &&
+  (s.complete === undefined || typeof s.complete === 'boolean')
+);
+
+const validLevels = lvObj => {
+  if (!lvObj || typeof lvObj !== 'object' || Array.isArray(lvObj)) return false;
+  return Object.entries(lvObj).every(([k, st]) =>
+    Boolean((EX[k] || k === 'words') && st && typeof st === 'object' && isNum(st.lv) && st.lv >= 1 && st.lv <= 5)
+  );
+};
+
+const validRun = (run, sessions) => {
+  if (run === null || run === undefined) return true;
+  if (typeof run !== 'object' || Array.isArray(run)) return false;
+  if (!isNum(run.s) || !sessions.some(x => x.s === run.s)) return false;
+  if (!Array.isArray(run.q) || !run.q.length || !run.q.every(id => typeof id === 'string' && (EX[id] || id === 'words'))) return false;
+  if (!isInt(run.i) || run.i < 0) return false;
+  if (!Array.isArray(run.block) || !run.block.every(validTrial)) return false;
+  if (run.left !== null && run.left !== undefined && !isNum(run.left)) return false;
+  return true;
+};
+
+const validAssessment = a => {
+  if (a === null || a === undefined) return true;
+  if (typeof a !== 'object' || Array.isArray(a)) return false;
+  if (!Array.isArray(a.q) || !a.q.every(id => typeof id === 'string' && (EX[id] || id === 'words'))) return false;
+  if (!Array.isArray(a.done) || !a.done.every(id => typeof id === 'string' && (EX[id] || id === 'words'))) return false;
+  if (!isInt(a.i) || a.i < 0) return false;
+  if (typeof a.complete !== 'boolean') return false;
+  return true;
+};
+
+const StorageManager = {
+  ok: true,
+  lastError: null,
+  valid(d) {
+    if (!d || typeof d !== 'object' || Array.isArray(d)) return false;
+    if (![1, 2, 3, SCHEMA_VERSION].includes(d.v)) return false;
+    if (!Array.isArray(d.trials) || !d.trials.every(validTrial)) return false;
+    if (!Array.isArray(d.sessions) || !d.sessions.every(validSession)) return false;
+    const sIds = new Set(d.sessions.map(s => s.s));
+    if (d.v >= 3 && !d.trials.every(t => sIds.has(t.s))) return false;
+    if (!Array.isArray(d.history)) return false;
+    if (!validLevels(d.levels)) return false;
+    if (!validRun(d.run, d.sessions)) return false;
+    if (d.v >= 2 && !validAssessment(d.assessment)) return false;
+    return true;
+  },
+  normalize(raw) {
+    const src = raw && raw.data && raw.app === 'MINDSTEP' ? raw.data : raw;
+    if (!this.valid(src)) throw new Error('Struttura backup non valida o corrotta.');
+    const srcVer = src.v;
+    const migrationLog = Array.isArray(src.migrationLog) ? [...src.migrationLog] : [];
+    const archivedIncomplete = Array.isArray(src.archivedIncomplete) ? [...src.archivedIncomplete] : [];
+
+    const sessions = src.sessions.map(s => ({
+      s: s.s,
+      kind: s.kind === 'valutazione' || s.kind === 'trasferimento' ? s.kind : 'allenamento',
+      q: s.q ?? null, f: s.f ?? null, c: s.c ?? null,
+      n: Boolean(s.n), int: isNum(s.int) ? Math.max(0, Math.round(s.int)) : 0,
+      complete: Boolean(s.complete), dom: s.dom ?? null
+    }));
+    const sessionKind = new Map(sessions.map(x => [x.s, x.kind]));
+    const firstSessByEx = new Map();
+    const seenVariantByEx = new Map();
+
+    const trials = [];
+    let legacyFlagged = 0;
+    for (const t of src.trials) {
+      const exId = mapLegacyExId(t.ex, t);
+      if (!exId) continue;
+      if (!firstSessByEx.has(exId)) firstSessByEx.set(exId, t.s);
+      if (!seenVariantByEx.has(exId)) seenVariantByEx.set(exId, new Set());
+      const variant = typeof t.variant === 'string' ? t.variant : 'legacy';
+      let exposure = t.exposure;
+      if (!exposure) {
+        if (firstSessByEx.get(exId) === t.s) exposure = 'first';
+        else if (variant !== 'legacy' && !seenVariantByEx.get(exId).has(variant)) exposure = 'new_variant';
+        else exposure = 'repeat';
+      }
+      seenVariantByEx.get(exId).add(variant);
+
+      const exVer = typeof t.exVer === 'string' ? t.exVer : `0.${srcVer}`;
+      const isLegacyStream = (exId === 'watch' || exId === 'stop') && (!t.outcome || t.outcome === 'ok' || t.outcome === 'err') && Number(exVer) < 0.3;
+      const isLegacyWords = (t.ex === 'words' || Number(exVer) < 0.3) && (exId === 'words_free' || exId === 'words_rec');
+      const legacyIncompatible = Boolean(t.legacyIncompatible || isLegacyStream || isLegacyWords);
+      if (legacyIncompatible && !t.legacyIncompatible) legacyFlagged++;
+
+      let outcome = t.outcome || (t.om ? 'om' : t.acc === 1 ? 'ok' : 'err');
+      let ms = outcome === 'cr' ? null : (isNum(t.ms) ? Math.max(0, Math.round(t.ms)) : null);
+      const meta = t.meta && typeof t.meta === 'object' ? {...t.meta} : {};
+      if (isLegacyStream) {
+        // Conserva il tempo grezzo storico ma impedisce la contaminazione di medianMs v0.4
+        if (isNum(t.ms)) meta.msRawLegacy = Math.round(t.ms);
+        ms = null;
+        outcome = 'legacy_stream';
+      }
+      const validForAdaptation = t.validForAdaptation !== undefined
+        ? Boolean(t.validForAdaptation)
+        : !(meta && meta.secOm === true);
+
+      trials.push({
+        s: t.s, ex: exId, exVer, dom: EX[exId].dom,
+        lv: clamp(Math.round(t.lv), 1, 5),
+        variant,
+        resp: typeof t.resp === 'string' ? t.resp : null,
+        correct: typeof t.correct === 'string' ? t.correct : null,
+        acc: clamp(t.acc, 0, 1),
+        ms, om: Boolean(t.om), outcome,
+        errType: t.errType ?? null,
+        attempts: isInt(t.attempts) && t.attempts >= 1 ? t.attempts : 1,
+        kind: t.kind || sessionKind.get(t.s) || 'allenamento',
+        exposure,
+        validForAdaptation,
+        legacyIncompatible,
+        meta: Object.keys(meta).length ? meta : null
+      });
+    }
+
+    const levels = {};
+    for (const [k, st] of Object.entries(src.levels)) {
+      const targetKey = k === 'words' ? 'words_free' : k;
+      if (!EX[targetKey]) continue;
+      levels[targetKey] = {
+        lv: clamp(Math.round(st.lv), 1, 5),
+        good: isInt(st.good) ? Math.max(0, st.good) : 0,
+        bad: isInt(st.bad) ? Math.max(0, st.bad) : 0,
+        prev: st.prev && isNum(st.prev.acc) ? {
+          acc: clamp(st.prev.acc, 0, 1),
+          medMs: isNum(st.prev.medMs) ? Math.max(0, Math.round(st.prev.medMs)) : null,
+          iqrMs: isNum(st.prev.iqrMs) ? Math.max(0, Math.round(st.prev.iqrMs)) : 0
+        } : null
+      };
+    }
+
+    const history = src.history
+      .filter(h => h && typeof h === 'object' && isNum(h.s) && (EX[h.ex] || h.ex === 'words'))
+      .map(h => ({
+        s: h.s, ex: h.ex === 'words' ? 'words_free' : h.ex,
+        fromLv: isNum(h.fromLv) ? clamp(Math.round(h.fromLv), 1, 5) : null,
+        toLv: isNum(h.toLv ?? h.lv) ? clamp(Math.round(h.toLv ?? h.lv), 1, 5) : 2,
+        reason: typeof h.reason === 'string' ? h.reason : 'adattamento'
+      }));
+
+    // P1-6: Conserva run e assessment incompleti (mai eliminazione silenziosa!)
+    let run = null;
+    if (src.run) {
+      const mappedQ = src.run.q.map(id => id === 'words' ? 'words_free' : id).filter(id => Boolean(EX[id]));
+      if (mappedQ.length) {
+        run = {
+          s: src.run.s, q: mappedQ, i: Math.min(src.run.i, mappedQ.length - 1),
+          block: src.run.block.map(t => ({...t, ex: t.ex === 'words' ? 'words_free' : t.ex})),
+          left: src.run.left ?? null, size: src.run.size ?? undefined,
+          schedule: Array.isArray(src.run.schedule) ? [...src.run.schedule] : null,
+          ctx: src.run.ctx && typeof src.run.ctx === 'object' ? {...src.run.ctx} : null
+        };
+      } else {
+        archivedIncomplete.push({ type: 'run', fromVersion: srcVer, at: Date.now(), payload: src.run });
+      }
+    }
+
+    let assessment = null;
+    if (src.assessment) {
+      const mappedQ = src.assessment.q.map(id => id === 'words' ? 'words_free' : id).filter(id => Boolean(EX[id]));
+      const mappedDone = src.assessment.done.map(id => id === 'words' ? 'words_free' : id).filter(id => Boolean(EX[id]));
+      assessment = {
+        s: src.assessment.s ?? null, q: mappedQ, done: mappedDone,
+        i: mappedDone.length, complete: Boolean(src.assessment.complete),
+        updatedAt: src.assessment.updatedAt ?? Date.now()
+      };
+    }
+
+    const externalAssessments = [];
+    if (Array.isArray(src.externalAssessments)) {
+      for (const ea of src.externalAssessments) {
+        const v = ExternalAssessmentManager.validateEntry(ea);
+        if (v.ok) externalAssessments.push(v.value);
+      }
+    }
+
+    const profileConfig = src.profileConfig && typeof src.profileConfig === 'object'
+      ? { ...BaselineManager.defaultConfig(), ...src.profileConfig }
+      : BaselineManager.defaultConfig();
+
+    if (srcVer < SCHEMA_VERSION) {
+      migrationLog.push({
+        fromVersion: srcVer,
+        toVersion: SCHEMA_VERSION,
+        at: Date.now(),
+        legacyFlagged,
+        preservedRun: Boolean(run),
+        preservedAssessment: Boolean(assessment)
+      });
+    }
+
+    return {
+      v: SCHEMA_VERSION,
+      createdAt: isNum(src.createdAt) ? src.createdAt : Date.now(),
+      trials, sessions, levels, history, run, assessment,
+      externalAssessments, profileConfig, archivedIncomplete, migrationLog
+    };
+  },
+  load() {
+    if (typeof localStorage === 'undefined') return blankDb();
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        this.ok = true; this.lastError = null;
+        return this.normalize(JSON.parse(raw));
+      }
+      for (const oldKey of LEGACY_KEYS) {
+        const oldRaw = localStorage.getItem(oldKey);
+        if (oldRaw) {
+          // Backup preventivo automatico prima della migrazione
+          try {
+            const bkKey = `mindstep_pre_v4_backup_${oldKey}`;
+            if (!localStorage.getItem(bkKey)) localStorage.setItem(bkKey, oldRaw);
+          } catch (_) {}
+          const migrated = this.normalize(JSON.parse(oldRaw));
+          this.ok = true; this.lastError = null;
+          this.save(migrated);
+          return migrated;
+        }
+      }
+      this.ok = true; this.lastError = null;
+      return blankDb();
+    } catch (err) {
+      this.ok = false;
+      this.lastError = err && err.message ? err.message : 'Impossibile leggere i dati salvati.';
+      try {
+        const bad = localStorage.getItem(STORAGE_KEY);
+        if (bad) localStorage.setItem(`${STORAGE_KEY}_corrotto_${Date.now()}`, bad);
+      } catch (_) {}
+      return blankDb();
+    }
+  },
+  save(d) {
+    if (typeof localStorage === 'undefined') return false;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(d));
+      this.ok = true; this.lastError = null;
+      return true;
+    } catch (_) {
+      this.ok = false;
+      this.lastError = 'Spazio esaurito o archiviazione non disponibile su questo browser.';
+      return false;
+    }
+  }
+};
+
+/* ============================================================================
+ * 5. STATISTICHE PURE: SEPARAZIONE VELOCITA'/ACCURATEZZA E STREAM (StatisticsEngine)
+ * ========================================================================== */
+const StatisticsEngine = {
+  MIN_TRIALS_DOMAIN: 20,
+  MIN_EXERCISES_DOMAIN: 2,
+  MIN_SESSIONS_DOMAIN: 2,
+  MIN_SWITCH_PER_COND: 4,
+
+  /* P0-4: Tempi delle SOLE risposte corrette attive (mai errori, FA, omissioni, CR) */
+  correctActiveTimes(trials) {
+    return trials
+      .filter(t => !t.legacyIncompatible && t.ms !== null && isNum(t.ms) && !t.om && (t.outcome === 'hit' || t.outcome === 'ok'))
+      .map(t => t.ms);
+  },
+  errorActiveTimes(trials) {
+    return trials
+      .filter(t => !t.legacyIncompatible && t.ms !== null && isNum(t.ms) && !t.om && (t.outcome === 'fa' || t.outcome === 'err'))
+      .map(t => t.ms);
+  },
+
+  /* P0-2: Metriche complete per watch e stop (sensibilità, specificità, balancedAcc, discriminazione) */
+  streamMetrics(trials) {
+    const st = trials.filter(t => !t.legacyIncompatible && (t.outcome === 'hit' || t.outcome === 'miss' || t.outcome === 'fa' || t.outcome === 'cr'));
+    const hits = st.filter(t => t.outcome === 'hit').length;
+    const misses = st.filter(t => t.outcome === 'miss').length;
+    const falseAlarms = st.filter(t => t.outcome === 'fa').length;
+    const correctRejections = st.filter(t => t.outcome === 'cr').length;
+    const posTotal = hits + misses;
+    const negTotal = falseAlarms + correctRejections;
+    const hitRate = posTotal ? hits / posTotal : null;
+    const missRate = posTotal ? misses / posTotal : null;
+    const faRate = negTotal ? falseAlarms / negTotal : null;
+    const crRate = negTotal ? correctRejections / negTotal : null;
+    const balancedAcc = (hitRate !== null && crRate !== null) ? 0.5 * (hitRate + crRate) : null;
+    const discrimination = (hitRate !== null && faRate !== null) ? hitRate - faRate : null;
+    const hitTimes = st.filter(t => t.outcome === 'hit' && isNum(t.ms)).map(t => t.ms);
+    const faTimes = st.filter(t => t.outcome === 'fa' && isNum(t.ms)).map(t => t.ms);
+    return {
+      n: st.length, hits, misses, falseAlarms, correctRejections,
+      hitRate, missRate, faRate, crRate,
+      sensitivity: hitRate, specificity: crRate,
+      balancedAcc, discrimination,
+      hitMedianMs: hitTimes.length ? Math.round(median(hitTimes)) : null,
+      hitIqrMs: hitTimes.length >= 2 ? iqr(hitTimes) : (hitTimes.length === 1 ? 0 : null),
+      faMedianMs: faTimes.length ? Math.round(median(faTimes)) : null
+    };
+  },
+
+  isIncompleteSecondary(t) {
+    return Boolean(t && (t.validForAdaptation === false || (t.meta && t.meta.secOm === true)));
+  },
+
+  summarize(trials) {
+    const legacyCount = trials.filter(t => t.legacyIncompatible).length;
+    const secOmittedCount = trials.filter(t => !t.legacyIncompatible && this.isIncompleteSecondary(t)).length;
+    const current = trials.filter(t => !t.legacyIncompatible && !this.isIncompleteSecondary(t));
+    const n = current.length;
+    if (!n) {
+      return {
+        n: 0, legacyCount, secOmittedCount, sessionsCount: 0, exercisesCount: 0,
+        acc: null, accuracyPct: null, omRate: null,
+        errors: 0, omissions: 0,
+        hits: 0, misses: 0, falseAlarms: 0, correctRejections: 0,
+        stream: this.streamMetrics([]),
+        medianMs: null, iqrMs: null, errorMedianMs: null,
+        avgLv: null, minLv: null, maxLv: null,
+        levelWarning: false, reliability: 'insufficiente'
+      };
+    }
+    const sessionsCount = new Set(current.map(t => t.s)).size;
+    const exercisesCount = new Set(current.map(t => t.ex)).size;
+    const isStreamOutcome = t => t.outcome === 'hit' || t.outcome === 'miss' || t.outcome === 'fa' || t.outcome === 'cr';
+    const streamTrials = current.filter(isStreamOutcome);
+    const nonStream = current.filter(t => !isStreamOutcome(t));
+    const stream = this.streamMetrics(streamTrials);
+
+    /* P1-1: Combinazione ponderata per numerosità senza doppi conteggi:
+     * - prove stream contribuiscono con stream.balancedAcc (se entrambe le classi presenti)
+     * - prove non-stream contribuiscono con la propria media t.acc */
+    const streamAcc = stream.n
+      ? (stream.balancedAcc !== null ? stream.balancedAcc : mean(streamTrials.map(t => t.acc)))
+      : null;
+    const nonStreamAcc = nonStream.length ? mean(nonStream.map(t => t.acc)) : null;
+    let acc;
+    if (streamAcc !== null && nonStreamAcc !== null) {
+      acc = (streamAcc * stream.n + nonStreamAcc * nonStream.length) / (stream.n + nonStream.length);
+    } else if (streamAcc !== null) {
+      acc = streamAcc;
+    } else {
+      acc = nonStreamAcc;
+    }
+
+    const omissions = current.filter(t => t.om).length;
+    const errors = current.filter(t => !t.om && t.acc < 1).length;
+    const cTimes = this.correctActiveTimes(current);
+    const eTimes = this.errorActiveTimes(current);
+    const medianMs = cTimes.length ? Math.round(median(cTimes)) : null;
+    const iqrMs = cTimes.length >= 2 ? iqr(cTimes) : (cTimes.length === 1 ? 0 : null);
+    const errorMedianMs = eTimes.length ? Math.round(median(eTimes)) : null;
+
+    const lvs = current.map(t => t.lv);
+    const avgLv = Number(mean(lvs).toFixed(2));
+    const minLv = Math.min(...lvs);
+    const maxLv = Math.max(...lvs);
+    const levelWarning = (maxLv - minLv) >= 2;
+
+    let reliability = 'insufficiente';
+    if (n >= this.MIN_TRIALS_DOMAIN && exercisesCount >= this.MIN_EXERCISES_DOMAIN && sessionsCount >= this.MIN_SESSIONS_DOMAIN) {
+      reliability = sessionsCount >= 3 && n >= 40 ? 'moderata' : 'bassa';
+    } else if (n >= 8) {
+      reliability = 'preliminare';
+    }
+
+    return {
+      n, legacyCount, secOmittedCount, sessionsCount, exercisesCount,
+      acc, accuracyPct: acc !== null ? Math.round(acc * 100) : null, omRate: omissions / n,
+      errors, omissions,
+      hits: stream.hits, misses: stream.misses, falseAlarms: stream.falseAlarms, correctRejections: stream.correctRejections,
+      stream,
+      medianMs, iqrMs, errorMedianMs,
+      avgLv, minLv, maxLv,
+      levelWarning, reliability
+    };
+  },
+
+  domainTrials(domKey, allTrials) {
+    return allTrials.filter(t => EX[t.ex] && EX[t.ex].dom === domKey);
+  },
+
+  domain(domKey, allTrials) {
+    const domT = this.domainTrials(domKey, allTrials);
+    const s = this.summarize(domT);
+    const enough = s.n >= this.MIN_TRIALS_DOMAIN &&
+      s.exercisesCount >= this.MIN_EXERCISES_DOMAIN &&
+      s.sessionsCount >= this.MIN_SESSIONS_DOMAIN;
+    return {...s, totalN: s.n, enough};
+  },
+
+  sessionBreakdown(trials, sessions) {
+    const byId = new Map();
+    for (const t of trials.filter(x => !x.legacyIncompatible && !this.isIncompleteSecondary(x))) {
+      if (!byId.has(t.s)) byId.set(t.s, []);
+      byId.get(t.s).push(t);
+    }
+    const sMap = new Map(sessions.map(s => [s.s, s]));
+    return [...byId.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([sid, list]) => ({ s: sid, session: sMap.get(sid) || null, ...this.summarize(list) }));
+  },
+
+  /* P0-4 & P1-5: switchCost calcolato SOLO su risposte CORRETTE con soglia minima per condizione */
+  switchMetrics(trials) {
+    const sw = trials.filter(t => !t.legacyIncompatible && t.ex === 'switch' && t.meta && typeof t.meta.isSwitch === 'boolean');
+    const changed = sw.filter(t => t.meta.isSwitch === true);
+    const repeated = sw.filter(t => t.meta.isSwitch === false);
+    const cTimes = this.correctActiveTimes(changed);
+    const rTimes = this.correctActiveTimes(repeated);
+    const enough = cTimes.length >= this.MIN_SWITCH_PER_COND && rTimes.length >= this.MIN_SWITCH_PER_COND;
+    const switchMedMs = cTimes.length ? Math.round(median(cTimes)) : null;
+    const repeatMedMs = rTimes.length ? Math.round(median(rTimes)) : null;
+    const switchAcc = changed.length ? mean(changed.map(t => t.acc)) : null;
+    const repeatAcc = repeated.length ? mean(repeated.map(t => t.acc)) : null;
+    return {
+      nSwitch: changed.length,
+      nRepeat: repeated.length,
+      nSwitchCorrect: cTimes.length,
+      nRepeatCorrect: rTimes.length,
+      available: enough,
+      switchMedMs,
+      repeatMedMs,
+      switchCostMs: enough ? switchMedMs - repeatMedMs : null,
+      switchCostAcc: (changed.length >= this.MIN_SWITCH_PER_COND && repeated.length >= this.MIN_SWITCH_PER_COND)
+        ? Number((repeatAcc - switchAcc).toFixed(4)) : null
+    };
+  },
+
+  /* P1-3: Esclude prove con compito secondario omesso (secOm=true) dalle metriche di interferenza e da secMedianMs */
+  wordsMetrics(trials) {
+    const freeAll = trials.filter(t => !t.legacyIncompatible && t.ex === 'words_free' && t.meta);
+    const recAll = trials.filter(t => !t.legacyIncompatible && t.ex === 'words_rec' && t.meta);
+    const free = freeAll.filter(t => !this.isIncompleteSecondary(t));
+    const rec = recAll.filter(t => !this.isIncompleteSecondary(t));
+    const orderVals = free.filter(t => isNum(t.meta.orderAcc)).map(t => t.meta.orderAcc);
+    const secCompleted = [...freeAll, ...recAll].filter(t => t.meta && isNum(t.meta.secAcc) && t.meta.secOm !== true);
+    const secTimes = secCompleted.filter(t => isNum(t.meta.secMs)).map(t => t.meta.secMs);
+    const secOmitted = [...freeAll, ...recAll].filter(t => this.isIncompleteSecondary(t)).length;
+    return {
+      freeCount: free.length,
+      freeTotalHistory: freeAll.length,
+      freeAcc: free.length ? mean(free.map(t => t.acc)) : null,
+      avgIntrusions: free.length ? Number(mean(free.map(t => t.meta.intrusions || 0)).toFixed(2)) : null,
+      avgDuplicates: free.length ? Number(mean(free.map(t => t.meta.duplicates || 0)).toFixed(2)) : null,
+      avgOrderAcc: orderVals.length ? mean(orderVals) : null,
+      recCount: rec.length,
+      recTotalHistory: recAll.length,
+      recBalAcc: rec.length ? mean(rec.map(t => t.acc)) : null,
+      avgSens: rec.length ? mean(rec.map(t => t.meta.sensitivity ?? 0)) : null,
+      avgSpec: rec.length ? mean(rec.map(t => t.meta.specificity ?? 0)) : null,
+      secCount: secCompleted.length,
+      secAcc: secCompleted.length ? mean(secCompleted.map(t => t.meta.secAcc)) : null,
+      secMedianMs: secTimes.length ? Math.round(median(secTimes)) : null,
+      secOmitted
+    };
+  },
+
+  compareExposures(trials) {
+    const cur = trials.filter(t => !t.legacyIncompatible);
+    return {
+      first: this.summarize(cur.filter(t => t.exposure === 'first')),
+      newVariant: this.summarize(cur.filter(t => t.exposure === 'new_variant')),
+      repeat: this.summarize(cur.filter(t => t.exposure === 'repeat'))
+    };
+  }
+};
+
+/* ============================================================================
+ * 6. DIFFICOLTA' ADATTIVA (AdaptiveDifficultyEngine v0.4)
+ * - Esclude prove con compito secondario omesso (P1-8)
+ * - Penalizza strategie passive (watch) e impulsive (stop) su sensibilità/specificità (P0-2)
+ * - Non penalizza risposte lente ma accurate (P0-4)
+ * ========================================================================== */
+const AdaptiveDifficultyEngine = {
+  MIN_BLOCK: 4,
+  initialState: () => ({ lv: 2, good: 0, bad: 0, prev: null }),
+  update(st, block) {
+    const base = st && isNum(st.lv) ? {
+      lv: clamp(Math.round(st.lv), 1, 5),
+      good: isInt(st.good) ? st.good : 0,
+      bad: isInt(st.bad) ? st.bad : 0,
+      prev: st.prev || null
+    } : this.initialState();
+
+    // P1-8: Escludi prove non valide per adattamento (es. compito secondario omesso in words)
+    const eligible = Array.isArray(block)
+      ? block.filter(t => t && t.validForAdaptation !== false && !(t.meta && t.meta.secOm === true))
+      : [];
+
+    if (eligible.length < this.MIN_BLOCK) {
+      return { ...base, reason: 'stabile_prove_insufficienti' };
+    }
+
+    const isStreamBlock = eligible.every(t => t.outcome === 'hit' || t.outcome === 'miss' || t.outcome === 'fa' || t.outcome === 'cr');
+    const cTimes = StatisticsEngine.correctActiveTimes(eligible);
+    const medMs = cTimes.length ? Math.round(median(cTimes)) : null;
+    const iqrMs = cTimes.length >= 2 ? iqr(cTimes) : 0;
+
+    let { lv, good, bad } = base;
+    let reason = 'stabile';
+
+    if (isStreamBlock) {
+      const sm = StatisticsEngine.streamMetrics(eligible);
+      const perf = sm.balancedAcc ?? 0;
+      const hitRate = sm.hitRate ?? 0;
+      const crRate = sm.crRate ?? 0;
+      const disc = sm.discrimination ?? 0;
+
+      // Rilevamento strategie degeneri (passiva in watch / impulsiva in stop)
+      if (hitRate < 0.50 || crRate < 0.50 || disc < 0.20) {
+        bad++; good = 0;
+        if (lv > 1) {
+          lv--; bad = 0;
+          reason = hitRate < 0.50 ? 'riduzione_strategia_passiva' : 'riduzione_strategia_impulsiva';
+        } else {
+          reason = hitRate < 0.50 ? 'strategia_passiva_lv_min' : 'strategia_impulsiva_lv_min';
+        }
+      } else if (perf >= 0.85 && hitRate >= 0.75 && crRate >= 0.80) {
+        good++; bad = 0;
+        if (good >= 2 && lv < 5) { lv++; good = 0; reason = 'aumento_graduale'; }
+        else reason = 'buono_in_conferma';
+      } else if (perf < 0.60) {
+        bad++; good = 0;
+        if (lv > 1 && (perf < 0.52 || bad >= 2)) { lv--; bad = 0; reason = 'riduzione_supporto'; }
+        else reason = 'in_osservazione';
+      } else {
+        good = 0; bad = 0; reason = 'stabile_mantenimento';
+      }
+      return { lv, good, bad, prev: { acc: perf, medMs, iqrMs }, reason };
+    }
+
+    const n = eligible.length;
+    const acc = mean(eligible.map(t => t.acc));
+    const omRate = eligible.filter(t => t.om).length / n;
+    const rushedErrors = Boolean(
+      base.prev && isNum(medMs) && isNum(base.prev.medMs) && base.prev.medMs > 0 &&
+      medMs < base.prev.medMs * 0.8 && acc < base.prev.acc - 0.10
+    );
+
+    if (acc >= 0.85 && omRate <= 0.10 && !rushedErrors) {
+      good++; bad = 0;
+      if (good >= 2 && lv < 5) { lv++; good = 0; reason = 'aumento_graduale'; }
+      else reason = 'buono_in_conferma';
+    } else if (acc < 0.55 || omRate > 0.40 || rushedErrors) {
+      bad++; good = 0;
+      if (lv > 1 && (acc < 0.45 || omRate > 0.50 || bad >= 2 || rushedErrors)) {
+        lv--; bad = 0;
+        reason = rushedErrors ? 'calo_fretta_errori' : 'riduzione_supporto';
+      } else {
+        reason = 'in_osservazione';
+      }
+    } else {
+      good = 0; bad = 0; reason = 'stabile_mantenimento';
+    }
+
+    return { lv, good, bad, prev: { acc, medMs, iqrMs }, reason };
+  }
+};
+
+/* ============================================================================
+ * 7. VALUTAZIONE INIZIALE FACOLTATIVA (AssessmentEngine) & EXPORT / PROGRESS
+ * ========================================================================== */
+const ASSESSMENT_QUEUE = ['seq','words_free','find','watch','num','logic','same','match','switch','plan'];
+const AssessmentEngine = {
+  queue: () => [...ASSESSMENT_QUEUE],
+  trialSize: exId => EX[exId].isStream ? 20 : EX[exId].isSwitch ? 12 : 4,
+  status(dbObj) {
+    const a = dbObj.assessment;
+    const doneCount = a ? a.done.length : 0;
+    const total = ASSESSMENT_QUEUE.length;
+    const complete = Boolean(a && a.complete);
+    return { doneCount, total, complete, inProgress: Boolean(a && !a.complete && doneCount > 0 && doneCount < total) };
+  },
+  ensure(dbObj, sessionId) {
+    if (!dbObj.assessment || dbObj.assessment.complete) {
+      dbObj.assessment = { s: sessionId, q: this.queue(), done: [], i: 0, complete: false, updatedAt: Date.now() };
+    } else {
+      dbObj.assessment.s = sessionId; dbObj.assessment.updatedAt = Date.now();
+    }
+    return dbObj.assessment;
+  },
+  markDone(dbObj, exId) {
+    if (!dbObj.assessment) return;
+    if (!dbObj.assessment.done.includes(exId)) dbObj.assessment.done.push(exId);
+    dbObj.assessment.i = dbObj.assessment.done.length;
+    dbObj.assessment.updatedAt = Date.now();
+    if (dbObj.assessment.done.length >= dbObj.assessment.q.length) dbObj.assessment.complete = true;
+  }
+};
+
+const ExportManager = {
+  buildEnvelope(dbObj) {
+    return {
+      app: 'MINDSTEP',
+      schemaVersion: SCHEMA_VERSION,
+      exportedAt: new Date().toISOString(),
+      notice: 'Indicatori sperimentali interni, non clinici. I dati esterni (es. WAIS-IV) sono conservati separatamente senza conversione numerica.',
+      exercises: Object.fromEntries(Object.entries(EX).map(([k, v]) => [k, v.name])),
+      data: dbObj
+    };
+  },
+  stringify: dbObj => JSON.stringify(ExportManager.buildEnvelope(dbObj), null, 2),
+  parseImport(text) {
+    let parsed;
+    try { parsed = JSON.parse(text); } catch (_) { throw new Error('Il file selezionato non è un JSON leggibile.'); }
+    return StorageManager.normalize(parsed);
+  },
+  download(jsonText, filename = 'mindstep-0.4-backup.json') {
+    const blob = new Blob([jsonText], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+};
+
+const ProgressTracker = {
+  domainReport(domKey, dbObj) {
+    const trials = StatisticsEngine.domainTrials(domKey, dbObj.trials);
+    const summary = StatisticsEngine.summarize(trials);
+    const bySession = StatisticsEngine.sessionBreakdown(trials, dbObj.sessions);
+    const exposure = StatisticsEngine.compareExposures(trials);
+    const extraWords = domKey === 'M' ? StatisticsEngine.wordsMetrics(trials) : null;
+    const extraSwitch = domKey === 'E' ? StatisticsEngine.switchMetrics(trials) : null;
+    const extraStream = (domKey === 'A' || domKey === 'E') ? StatisticsEngine.streamMetrics(trials) : null;
+    return { domKey, title: ALL_DOMAINS[domKey], summary, bySession, exposure, extraWords, extraSwitch, extraStream, comparableWarning: summary.levelWarning };
+  }
+};
+
+/* Esposizione moduli per test automatici Node.js */
+globalThis.MS = {
+  SCHEMA_VERSION, DOMAINS, ALL_DOMAINS, EX, WORDS, TRANSFER_ERR_SCENARIOS,
+  createRng, normalizeItalianWord, normTokens,
+  buildStreamSchedule, buildSwitchSchedule,
+  AssessmentMapping, ExternalAssessmentManager, BaselineManager, CognitiveProfileManager,
+  ExerciseEngine, StorageManager, AssessmentEngine, AdaptiveDifficultyEngine,
+  StatisticsEngine, ProgressTracker, ExportManager,
+  blankDb, mean, median, iqr
+};
+
+const app = typeof document !== 'undefined' ? document.getElementById('app') : null;
+if (!app) return;
+
+/* ============================================================================
+ * 8. INTERFACCIA UTENTE E GESTIONE SESSIONI
+ * ========================================================================== */
+let db = StorageManager.load();
+const save = () => StorageManager.save(db);
+let timers = [];
+let live = false;
+let activeAccountFn = null;
+
+const clearTimers = () => { timers.forEach(clearTimeout); timers = []; live = false; };
+const later = (fn, ms) => { const id = setTimeout(fn, ms); timers.push(id); return id; };
+const render = html => { app.innerHTML = html; };
+const on = (sel, fn) => app.querySelectorAll(sel).forEach(el => { el.onclick = () => fn(el); });
+const btn = (action, label, cls = '') => `<button type="button" class="${cls}" data-a="${action}">${label}</button>`;
+const fmtDate = ts => new Date(ts).toLocaleDateString('it-IT');
+const warnStorage = () => StorageManager.ok ? '' : `<div class="box warn"><b>Archiviazione locale non disponibile:</b> ${escHtml(StorageManager.lastError || 'esporta il JSON prima di chiudere.')}</div>`;
+const activeSession = () => db.run ? db.sessions.find(x => x.s === db.run.s) || null : null;
+
+const computeExposure = (exId, sessionId, variant) => {
+  const prev = db.trials.filter(t => !t.legacyIncompatible && t.ex === exId);
+  if (!prev.length || prev.every(t => t.s === sessionId)) return 'first';
+  if (variant && !prev.some(t => t.variant === variant)) return 'new_variant';
+  return 'repeat';
+};
+
+const svgChart = (title, values, max, unit = '', color = 'var(--acc)') => {
+  if (!values.length) return '';
+  const safeMax = max > 0 ? max : 1;
+  const pts = values.map((v, i) => {
+    const x = values.length < 2 ? 150 : 14 + (i * 272) / (values.length - 1);
+    const y = 68 - (clamp(v, 0, safeMax) / safeMax) * 56;
+    return [x.toFixed(1), y.toFixed(1)];
+  });
+  const last = values[values.length - 1];
+  return `<p>${escHtml(title)} <small>(ultimo: ${Number.isInteger(last) ? last : last.toFixed(2)}${escHtml(unit)}, su ${values.length} punti)</small></p>
+  <svg viewBox="0 0 300 80" role="img" aria-label="${escHtml(title)}">
+    <line x1="14" y1="68" x2="286" y2="68" stroke="var(--line)" stroke-width="1"/>
+    <polyline fill="none" stroke="${color}" stroke-width="2.2" points="${pts.map(p => p.join(',')).join(' ')}"/>
+    ${pts.map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="3.2" fill="${color}"/>`).join('')}
+  </svg>`;
+};
+
+/* --- PROFILO COGNITIVO INIZIALE (PARTE C) --- */
+function showProfile(editId = null, mode = null) {
+  clearTimers();
+  activeAccountFn = null;
+  const snap = CognitiveProfileManager.snapshot(db);
+
+  if (mode === 'manual' || editId) {
+    const existing = editId ? (db.externalAssessments || []).find(x => x.id === editId) : null;
+    const defaultIndices = existing && existing.indices.length
+      ? existing.indices
+      : AssessmentMapping.WAIS_IV.indices.map(x => ({
+          name: x.code, score: '', scale: AssessmentMapping.WAIS_IV.defaultScale, percentile: '', ci: '', unavailable: false, notes: ''
+        }));
+
+    const renderIdxRows = list => list.map((idx, i) => `
+      <div class="idxrow" data-idx="${i}">
+        <div class="grid2">
+          <div class="field"><label>Indice / Prova</label><input class="i-name" value="${escHtml(idx.name)}" placeholder="es. ICV, IRP, IML"></div>
+          <div class="field"><label>Punteggio</label><input class="i-score" type="number" step="any" value="${idx.score ?? ''}" placeholder="es. 100"></div>
+          <div class="field"><label>Scala di riferimento</label><input class="i-scale" value="${escHtml(idx.scale || '')}" placeholder="es. M=100, DS=15"></div>
+          <div class="field"><label>Percentile</label><input class="i-pct" type="number" step="any" value="${idx.percentile ?? ''}" placeholder="0–100"></div>
+          <div class="field"><label>Intervallo di confidenza</label><input class="i-ci" value="${escHtml(idx.ci || '')}" placeholder="es. 93-107"></div>
+          <div class="field"><label>Note</label><input class="i-notes" value="${escHtml(idx.notes || '')}" placeholder="facoltativo"></div>
+        </div>
+        <p><label><input type="checkbox" class="i-unav" ${idx.unavailable ? 'checked' : ''}> Dato non disponibile</label></p>
+      </div>`).join('');
+
+    render(`${warnStorage()}
+      <h2>${existing ? 'Modifica valutazione esterna' : 'Profilo cognitivo iniziale — Inserimento manuale'}</h2>
+      <div class="box">Inserisci i risultati originali di una valutazione già eseguita (es. WAIS-IV). I dati restano locali, non vengono convertiti in punteggi MINDSTEP e non viene calcolato alcun nuovo QI. Puoi salvare anche profili incompleti.</div>
+      <div class="card">
+        <div class="grid2">
+          <div class="field"><label for="extInst">Strumento di valutazione *</label><input id="extInst" value="${escHtml(existing ? existing.instrument : 'WAIS-IV')}" placeholder="es. WAIS-IV"></div>
+          <div class="field"><label for="extVer">Versione strumento</label><input id="extVer" value="${escHtml(existing ? existing.version : '')}" placeholder="es. Edizione italiana"></div>
+          <div class="field"><label for="extDate">Data valutazione</label><input id="extDate" type="date" value="${escHtml(existing ? existing.date : '')}"></div>
+          <div class="field"><label for="extAge">Età al momento (facoltativo)</label><input id="extAge" type="number" min="1" max="120" value="${existing && existing.ageAtAssessment !== null ? existing.ageAtAssessment : ''}"></div>
+          <div class="field"><label for="extSrc">Fonte del dato</label><input id="extSrc" value="${escHtml(existing ? existing.source : 'Referto neuropsicologico / inserimento manuale')}"></div>
+          <div class="field"><label for="extNotes">Note generali</label><input id="extNotes" value="${escHtml(existing ? existing.notes : '')}"></div>
+        </div>
+        <h3>Indici o subtest</h3>
+        <div id="idxList">${renderIdxRows(defaultIndices)}</div>
+        <div class="row">${btn('addIdx', '+ Aggiungi indice / prova')}</div>
+      </div>
+      <div id="extMsg"></div>
+      <div class="row">
+        ${btn('saveExt', 'Salva profilo', 'p')}
+        ${btn('saveDirect', 'Salva e inizia direttamente l’allenamento', 'p')}
+        ${btn('backProf', 'Annulla')}
+      </div>`);
+
+    on('[data-a=addIdx]', () => {
+      const box = document.getElementById('idxList');
+      const div = document.createElement('div');
+      div.innerHTML = renderIdxRows([{ name: '', score: '', scale: '', percentile: '', ci: '', unavailable: false, notes: '' }]);
+      box.appendChild(div.firstElementChild);
+    });
+    on('[data-a=backProf]', () => showProfile());
+
+    const collectAndSave = directTrain => {
+      const rows = [...document.querySelectorAll('#idxList .idxrow')];
+      const indices = rows.map(r => ({
+        name: r.querySelector('.i-name').value,
+        score: r.querySelector('.i-score').value,
+        scale: r.querySelector('.i-scale').value,
+        percentile: r.querySelector('.i-pct').value,
+        ci: r.querySelector('.i-ci').value,
+        unavailable: r.querySelector('.i-unav').checked,
+        notes: r.querySelector('.i-notes').value
+      })).filter(x => x.name.trim() !== '');
+      try {
+        const res = ExternalAssessmentManager.upsert(db, {
+          id: existing ? existing.id : undefined,
+          instrument: document.getElementById('extInst').value,
+          version: document.getElementById('extVer').value,
+          date: document.getElementById('extDate').value,
+          ageAtAssessment: document.getElementById('extAge').value,
+          source: document.getElementById('extSrc').value,
+          notes: document.getElementById('extNotes').value,
+          indices
+        });
+        BaselineManager.configure(db, 'manual', directTrain);
+        save();
+        if (directTrain) return setupSession(null);
+        showProfile();
+      } catch (err) {
+        document.getElementById('extMsg').innerHTML = `<div class="box warn">${escHtml(err.message)}</div>`;
+      }
+    };
+    on('[data-a=saveExt]', () => collectAndSave(false));
+    on('[data-a=saveDirect]', () => collectAndSave(true));
+    return;
+  }
+
+  render(`${warnStorage()}
+    <h2>Profilo cognitivo iniziale</h2>
+    <div class="box">
+      <b>Separazione rigorosa dei dati:</b> MINDSTEP distingue sempre tra <b>A. Profilo storico esterno</b> (es. WAIS-IV) e <b>B. Profilo operativo MINDSTEP</b> (osservato negli esercizi). Nessun punteggio esterno viene convertito in punteggio o livello MINDSTEP.
+    </div>
+    <div class="card">
+      <h3>Configurazione e avvio</h3>
+      <div class="row">
+        ${btn('newManual', '1. Inserimento manuale risultati', 'p')}
+        ${btn('directNoData', '3. Avvia senza dati precedenti')}
+        ${btn('startTrainDirect', 'Inizia direttamente l’allenamento')}
+      </div>
+      <div class="field">
+        <label for="extImp"><b>2. Importa profilo esterno da file JSON:</b></label>
+        <input type="file" id="extImp" accept=".json,application/json">
+      </div>
+      <div id="profMsg"></div>
+    </div>
+
+    <h2>A. Profilo storico esterno</h2>
+    ${snap.hasExternalProfile ? snap.externalProfile.map(a => `
+      <section class="card">
+        <h3>${escHtml(a.instrument)} ${a.version ? `<span class="badge">${escHtml(a.version)}</span>` : ''}</h3>
+        <p class="mut">Data: ${escHtml(a.date || 'non indicata')} · Età: ${a.ageAtAssessment ?? 'non indicata'} · Fonte: ${escHtml(a.source)}</p>
+        ${a.notes ? `<p class="mut">Note: ${escHtml(a.notes)}</p>` : ''}
+        ${a.warnings.length ? `<div class="box warn"><b>Verifiche manuali consigliate (valori originali conservati):</b><ul>${a.warnings.map(w => `<li>${escHtml(w)}</li>`).join('')}</ul></div>` : ''}
+        <div class="tablewrap"><table>
+          <tr><th>Indice</th><th>Valore</th><th>Scala</th><th>Pct / IC</th><th>Pertinenza MINDSTEP (descrittiva)</th></tr>
+          ${a.mappedIndices.map(m => `<tr>
+            <td><b>${escHtml(m.name)}</b></td>
+            <td>${m.unavailable ? '<small>non disponibile</small>' : (m.score ?? '–')}</td>
+            <td><small>${escHtml(m.scale)}</small></td>
+            <td><small>${m.unavailable ? '–' : `${m.percentile ?? '–'} / ${escHtml(m.ci || '–')}`}</small></td>
+            <td><small><b>${escHtml(m.mapping.relevance)}:</b> ${escHtml(m.mapping.note)}</small></td>
+          </tr>`).join('')}
+        </table></div>
+        <div class="row">
+          ${btn(`edit_${a.id}`, 'Modifica')}
+          ${btn(`del_${a.id}`, 'Elimina valutazione', 'danger')}
+        </div>
+      </section>`).join('') : '<p class="mut">Nessuna valutazione esterna registrata.</p>'}
+
+    <div class="box"><small><b>Limiti della mappatura descrittiva:</b> ${AssessmentMapping.domainContextNotes().join(' ')}</small></div>
+
+    <h2>B. Profilo operativo MINDSTEP (baseline progressiva)</h2>
+    <div class="tablewrap"><table>
+      <tr><th>Dominio</th><th>Stato baseline</th><th>Acc.</th><th>Mediana</th></tr>
+      ${Object.entries(DOMAINS).map(([k, name]) => {
+        const op = snap.operationalProfile[k];
+        return `<tr><td>${escHtml(name)}</td><td><small>${escHtml(op.label)}</small></td><td>${op.stats.accuracyPct !== null ? op.stats.accuracyPct + '%' : '–'}</td><td>${fmtSec(op.stats.medianMs)}</td></tr>`;
+      }).join('')}
+    </table></div>`);
+
+  on('[data-a=newManual]', () => showProfile(null, 'manual'));
+  on('[data-a=directNoData]', () => { BaselineManager.configure(db, 'direct_no_data', true); save(); home(); });
+  on('[data-a=startTrainDirect]', () => { BaselineManager.configure(db, snap.hasExternalProfile ? 'manual' : 'direct_no_data', true); save(); setupSession(null); });
+  on('[data-a^="edit_"]', b => showProfile(b.dataset.a.slice(5), 'manual'));
+  on('[data-a^="del_"]', b => {
+    if (confirm('Eliminare questa valutazione esterna dal profilo?')) {
+      ExternalAssessmentManager.remove(db, b.dataset.a.slice(4));
+      save();
+      showProfile();
+    }
+  });
+  document.getElementById('extImp').onchange = async e => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    try {
+      const res = ExternalAssessmentManager.parseImport(await file.text());
+      const out = ExternalAssessmentManager.importEntries(
+        db,
+        res.entries,
+        conflicts => confirm(`Esistono già ${conflicts.length} valutazione/i con lo stesso ID (${conflicts.map(c => c.instrument).join(', ')}). Sovrascrivere i dati esistenti?`)
+      );
+      if (out.cancelled) {
+        document.getElementById('profMsg').innerHTML = '<div class="box">Importazione annullata: nessun dato esistente è stato modificato.</div>';
+        return;
+      }
+      BaselineManager.configure(db, 'import', true);
+      save();
+      showProfile();
+    } catch (err) {
+      document.getElementById('profMsg').innerHTML = `<div class="box warn">${escHtml(err.message)}</div>`;
+    } finally {
+      e.target.value = '';
+    }
+  };
+}
+
+function setupSession(kind, dom = null) {
+  clearTimers();
+  activeAccountFn = null;
+  const sel = (id, label) => `<p><label for="${id}">${label}:</label> <select id="${id}"><option value="">non indico</option>${[1,2,3,4,5].map(n => `<option value="${n}">${n}</option>`).join('')}</select></p>`;
+  const heading = kind === 'valutazione' ? 'Valutazione iniziale (facoltativa)'
+    : kind === 'trasferimento' ? 'Prove pratiche (separate dall’allenamento)'
+    : dom ? `Allenamento: ${DOMAINS[dom]}` : 'Sessione di allenamento';
+
+  render(`${warnStorage()}<h2>${heading}</h2>
+    <p class="mut">Il check-in è facoltativo e contestualizza la giornata senza modificare i punteggi.</p>
+    <div class="card">
+      <h3>Come stai oggi? (facoltativo, 1 = poco, 5 = molto)</h3>
+      ${sel('q', 'Qualità del sonno')}
+      ${sel('f', 'Stanchezza')}
+      ${sel('c', 'Concentrazione percepita')}
+      <p><label><input type="checkbox" id="n"> Sento confusione mentale</label></p>
+    </div>
+    <div class="row">
+      ${kind ? btn('go', 'Inizia', 'p') : [5, 10, 20].map(m => btn(m, `${m} minuti`, 'p')).join('')}
+      ${btn('cancel', 'Annulla')}
+    </div>`);
+
+  on('[data-a=cancel]', home);
+  on('[data-a]:not([data-a=cancel])', b => {
+    if (db.run && !confirm('C’è una sessione in sospeso. Vuoi sostituirla?')) return;
+    const readSel = id => { const v = document.getElementById(id).value; return v ? Number(v) : null; };
+    const s = Date.now(), sessionKind = kind || 'allenamento';
+    let q, sizeOverride;
+    if (sessionKind === 'valutazione') {
+      const a = AssessmentEngine.ensure(db, s);
+      q = a.q.filter(id => !a.done.includes(id));
+      if (!q.length) { a.done = []; a.complete = false; a.i = 0; q = [...a.q]; }
+    } else if (sessionKind === 'trasferimento') {
+      q = ExerciseEngine.transferIds(); sizeOverride = 1;
+    } else {
+      q = shuffle(ExerciseEngine.trainingIds().filter(id => !dom || EX[id].dom === dom));
+    }
+    db.sessions.push({ s, kind: sessionKind, q: readSel('q'), f: readSel('f'), c: readSel('c'), n: document.getElementById('n').checked, int: 0, complete: false, dom });
+    db.run = { s, q, i: 0, block: [], left: sessionKind === 'allenamento' ? Number(b.dataset.a) * 60000 : null, size: sizeOverride, schedule: null, ctx: null };
+    save();
+    runBlock();
+  });
+}
+
+function runBlock() {
+  clearTimers();
+  activeAccountFn = null;
+  const R = db.run, sess = activeSession();
+  if (!R || !sess) { db.run = null; save(); return home(); }
+
+  const exId = R.q[R.i % R.q.length], meta = EX[exId], kind = sess.kind;
+  const st = db.levels[exId] || AdaptiveDifficultyEngine.initialState();
+  const lv = (kind === 'valutazione' || kind === 'trasferimento') ? 2 : st.lv;
+  const blockSize = R.size || (kind === 'valutazione' ? AssessmentEngine.trialSize(exId) : meta.size);
+
+  if (meta.isStream) {
+    if (!Array.isArray(R.schedule) || R.schedule.length !== blockSize) {
+      R.schedule = buildStreamSchedule(blockSize, Math.round(blockSize * (meta.targetRatio || 0.3)));
+      save();
+    }
+  } else if (meta.isSwitch) {
+    if (!Array.isArray(R.schedule) || R.schedule.length !== blockSize) {
+      R.schedule = buildSwitchSchedule(blockSize);
+      save();
+    }
+  } else {
+    R.schedule = null;
+  }
+
+  const runSingle = (autoStream = false) => {
+    clearTimers();
+    if (!db.run) return;
+    let ctxArg = R.ctx || null;
+    if (meta.isStream) ctxArg = Boolean(R.schedule[R.block.length]);
+    else if (meta.isSwitch) ctxArg = R.schedule[R.block.length];
+
+    const it = ExerciseEngine.make(exId, lv, ctxArg);
+    if (it.blockCtx) { R.ctx = it.blockCtx; save(); }
+
+    let activeStart = null, midResult = null, elapsedCounted = false, attempts = 1;
+    const accountTime = () => {
+      if (!elapsedCounted && activeStart !== null && R.left !== null) {
+        R.left = Math.max(0, R.left - Math.round(performance.now() - activeStart));
+        elapsedCounted = true;
+      }
+    };
+    activeAccountFn = accountTime;
+
+    const pauseSession = () => {
+      clearTimers(); sess.int++; accountTime(); activeAccountFn = null; save(); home();
+    };
+    const headerHtml = `<small>${escHtml(meta.name)} — ${escHtml(DOMAINS[meta.dom] || 'Trasferimento')} — livello ${lv} — ${R.block.length + 1} di ${blockSize}</small>`;
+    const screen = (bodyHtml, setupFn) => {
+      render(`${warnStorage()}${headerHtml}${bodyHtml}<div class="row">${btn('pause', 'Metti in pausa')}</div>`);
+      on('[data-a=pause]', pauseSession);
+      if (setupFn) setupFn();
+    };
+
+    const finishTrial = (resp, isTimeout = false) => {
+      clearTimers();
+      const rawMs = activeStart !== null ? Math.max(0, Math.round(performance.now() - activeStart)) : 0;
+      accountTime(); activeAccountFn = null;
+
+      let scored;
+      if (isTimeout && it.type !== 'stream') {
+        scored = {
+          acc: 0, outcome: 'om', errType: 'omission',
+          meta: it.type === 'words_free' ? { recallMode: 'free', hits: 0, missedTargets: it.targets.length, totalTargets: it.targets.length, intrusions: 0, duplicates: 0, intrusionDuplicates: 0, orderAcc: null }
+            : it.type === 'words_rec' ? { recallMode: 'rec', tp: 0, fp: 0, fn: it.targets.length, tn: it.opts.length - it.targets.length, sensitivity: 0, specificity: 1, intrusions: 0 }
+            : null
+        };
+      } else {
+        scored = ExerciseEngine.score(it, isTimeout ? null : resp);
+      }
+
+      const om = scored.outcome === 'miss' || scored.outcome === 'om';
+      const ms = scored.outcome === 'cr' ? null : rawMs;
+      let trialMeta = scored.meta ? {...scored.meta} : {};
+      if (scored.outcome === 'cr') trialMeta.rawTimeoutMs = rawMs;
+      if (it.type === 'choice' && it.rule) {
+        trialMeta.isSwitch = it.isSwitch;
+        trialMeta.rule = it.rule;
+      }
+      if (midResult) Object.assign(trialMeta, midResult);
+      const validForAdaptation = !(midResult && midResult.secOm === true);
+
+      const tr = {
+        s: R.s, ex: exId, exVer: EX_VERSION, dom: meta.dom, lv,
+        variant: it.variant || exId,
+        resp: isTimeout ? null : (Array.isArray(resp) ? resp.join('|') : String(resp ?? '')),
+        correct: String(it.a),
+        acc: scored.acc, ms, om, outcome: scored.outcome, errType: scored.errType,
+        attempts, kind, exposure: computeExposure(exId, R.s, it.variant),
+        validForAdaptation, legacyIncompatible: false,
+        meta: Object.keys(trialMeta).length ? trialMeta : null
+      };
+      db.trials.push(tr);
+      R.block.push(tr);
+
+      let levelNote = '';
+      const blockDone = R.block.length >= blockSize;
+      if (blockDone) {
+        if (kind === 'allenamento') {
+          const nextSt = AdaptiveDifficultyEngine.update(st, R.block);
+          db.levels[exId] = { lv: nextSt.lv, good: nextSt.good, bad: nextSt.bad, prev: nextSt.prev };
+          if (nextSt.lv !== lv) {
+            db.history.push({ s: R.s, ex: exId, fromLv: lv, toLv: nextSt.lv, reason: nextSt.reason });
+            levelNote = nextSt.lv > lv ? `Livello successivo: ${nextSt.lv}` : `Livello adattato a ${nextSt.lv}`;
+          }
+        } else if (kind === 'valutazione') {
+          AssessmentEngine.markDone(db, exId);
+        }
+        R.i++; R.block = []; R.schedule = null; R.ctx = null;
+        if (R.left !== null ? R.left <= 0 : R.i >= R.q.length) {
+          sess.complete = true; db.run = null; save();
+          return showProgress(levelNote || 'Sessione completata.');
+        }
+      }
+      save();
+
+      if (meta.isStream) {
+        if (blockDone) return runBlock();
+        screen('<div class="stim" aria-hidden="true">+</div>');
+        return later(() => runSingle(true), 380);
+      }
+
+      const feedback = om ? 'Nessuna risposta (omissione)'
+        : scored.acc === 1 ? 'Corretto'
+        : scored.acc > 0 ? `Parzialmente corretto (${Math.round(scored.acc * 100)}%)`
+        : 'Errato';
+      let detail = '';
+      if (it.type === 'words_free' && scored.meta && !om) {
+        detail += `<p class="mut">Trovate: ${scored.meta.hits}/${scored.meta.totalTargets} · Intrusioni: ${scored.meta.intrusions} · Ripetizioni: ${scored.meta.duplicates}`;
+        if (isNum(scored.meta.orderAcc)) detail += ` · Ordine relativo: ${Math.round(scored.meta.orderAcc * 100)}%`;
+        detail += '</p>';
+      }
+      if (it.type === 'words_rec' && scored.meta && !om) {
+        detail += `<p class="mut">Sensibilità: ${Math.round(scored.meta.sensitivity * 100)}% · Specificità: ${Math.round(scored.meta.specificity * 100)}% (TP=${scored.meta.tp}, FP=${scored.meta.fp}, FN=${scored.meta.fn}, TN=${scored.meta.tn})</p>`;
+      }
+      if (midResult) {
+        detail += `<p class="mut">Calcolo intermedio (separato): ${midResult.secOm ? 'omesso (escluso da statistiche e adattamento)' : midResult.secAcc ? 'corretto' : 'errato'} (${fmtSec(midResult.secMs)}).</p>`;
+      }
+      if (it.rationale) {
+        detail += `<p class="mut"><b>Spiegazione:</b> ${escHtml(it.rationale)}</p>`;
+      }
+      if (levelNote) detail += `<p class="box">${escHtml(levelNote)}</p>`;
+
+      screen(`<div class="stim sm">${feedback}</div>${detail}<div class="row">${btn('next', 'Continua', 'p')}</div>`, () => {
+        on('[data-a=next]', () => blockDone ? runBlock() : runSingle(false));
+      });
+    };
+
+    const askQuestion = () => {
+      let body = '';
+      const orderSeq = [], orderButtons = [], selectedWords = new Set();
+      if (it.key) body += `<div class="keybar">${escHtml(it.key)}</div>`;
+      body += `<div class="stim sm">${escHtml(it.q)}</div>`;
+
+      if (it.type === 'stream') body += `<div class="stim">${escHtml(it.flash)}</div><div class="row" style="justify-content:center">${btn('tap', 'Tocca', 'p')}</div>`;
+      else if (it.type === 'odd_grid') body += `<div class="oddgrid">${it.cells.map((c, i) => btn(`g${i}`, escHtml(c))).join('')}</div>`;
+      else if (it.type === 'words_rec') body += `<div class="optgrid">${it.opts.map((o, i) => btn(`w${i}`, escHtml(o))).join('')}</div><div class="row">${btn('recok', 'Conferma selezione', 'p')}</div>`;
+      else if (it.gridSymbols) body += `<div class="symgrid">${it.gridSymbols.map(s => `<span>${s}</span>`).join('')}</div><div class="optgrid">${it.opts.map((o, i) => btn(`o${i}`, escHtml(o))).join('')}</div>`;
+      else if (it.type === 'order') body += `<div class="optgrid">${it.opts.map((o, i) => btn(`o${i}`, escHtml(o))).join('')}</div><div class="row">${btn('undo', 'Annulla ultimo')}${btn('reset', 'Ricomincia')}</div>`;
+      else if (it.opts) {
+        const cls = it.fixedOrder && it.opts.length === 2 ? 'optgrid pair' : 'optgrid';
+        body += `<div class="${cls}">${it.opts.map((o, i) => btn(`o${i}`, escHtml(o))).join('')}</div>`;
+      } else {
+        body += `<div class="inputrow"><input id="respInput" autocomplete="off" inputmode="${it.inputMode || 'text'}" placeholder="Scrivi la risposta">${btn('ok', 'Conferma', 'p')}</div>`;
+      }
+
+      screen(body, () => {
+        activeStart = performance.now(); live = true;
+        later(() => finishTrial(null, true), it.ms);
+        const inp = document.getElementById('respInput');
+        if (inp) {
+          inp.focus();
+          inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); finishTrial(inp.value, false); } });
+        }
+        const updateOrderLabels = () => {
+          app.querySelectorAll('[data-a^="o"]').forEach(el => {
+            const idx = Number(el.dataset.a.slice(1)), pos = orderButtons.indexOf(idx);
+            el.disabled = pos !== -1;
+            el.textContent = pos === -1 ? it.opts[idx] : `${pos + 1}. ${it.opts[idx]}`;
+          });
+        };
+        on('[data-a]:not([data-a=pause])', b => {
+          const a = b.dataset.a;
+          if (a === 'tap') return finishTrial('tap', false);
+          if (a === 'ok') return finishTrial(inp ? inp.value : '', false);
+          if (a === 'recok') return finishTrial([...selectedWords], false);
+          if (a === 'undo') { if (orderSeq.length) { orderSeq.pop(); orderButtons.pop(); attempts++; updateOrderLabels(); } return; }
+          if (a === 'reset') { if (orderSeq.length) { orderSeq.length = 0; orderButtons.length = 0; attempts++; updateOrderLabels(); } return; }
+          if (a.startsWith('g')) return finishTrial(a.slice(1), false);
+          if (a.startsWith('w')) {
+            const w = it.opts[Number(a.slice(1))];
+            if (selectedWords.has(w)) { selectedWords.delete(w); b.classList.remove('sel'); }
+            else { selectedWords.add(w); b.classList.add('sel'); }
+            return;
+          }
+          if (a.startsWith('o')) {
+            const idx = Number(a.slice(1)), val = it.opts[idx];
+            if (it.type !== 'order') return finishTrial(val, false);
+            orderSeq.push(val); orderButtons.push(idx); updateOrderLabels();
+            if (orderSeq.length === it.opts.length) return finishTrial(orderSeq.join('>'), false);
+          }
+        });
+      });
+    };
+
+    const showMidTask = () => {
+      if (!it.mid) return askQuestion();
+      const midStart = performance.now(); let midDone = false;
+      const endMid = (val, om) => {
+        if (midDone) return; midDone = true; clearTimers();
+        midResult = { secAcc: om ? 0 : (String(val).trim() === String(it.mid.a) ? 1 : 0), secMs: Math.round(performance.now() - midStart), secOm: om };
+        askQuestion();
+      };
+      screen(
+        `<div class="stim sm">${escHtml(it.mid.q)}</div>
+         <div class="inputrow"><input id="midInput" autocomplete="off" inputmode="numeric" placeholder="Risultato">${btn('midok', 'Conferma', 'p')}</div>
+         <small>Attività intermedia registrata separatamente dalla memoria.</small>`,
+        () => {
+          live = true; later(() => endMid('', true), it.mid.ms || 15000);
+          const minp = document.getElementById('midInput');
+          if (minp) { minp.focus(); minp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); endMid(minp.value, false); } }); }
+          on('[data-a=midok]', () => endMid(minp ? minp.value : '', false));
+        }
+      );
+    };
+
+    const startStimulus = () => {
+      if (it.seqFlash && it.seqFlash.length) {
+        live = true; let idx = 0;
+        const showStep = () => {
+          if (idx >= it.seqFlash.length) return askQuestion();
+          screen(`<div class="stim">${escHtml(it.seqFlash[idx])}</div>`);
+          idx++; later(showStep, it.stepMs || 850);
+        };
+        return showStep();
+      }
+      if (!it.flash || it.type === 'stream') return askQuestion();
+      live = true; screen(`<div class="stim">${escHtml(it.flash)}</div>`); later(showMidTask, it.fms);
+    };
+
+    if (autoStream) return askQuestion();
+    const intro = it.type === 'stream' ? it.q : `Preparati: ${meta.instructions}`;
+    screen(`<div class="stim sm">${escHtml(intro)}</div><div class="row">${btn('start', 'Via', 'p')}</div>`, () => on('[data-a=start]', startStimulus));
+  };
+
+  runSingle(false);
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && live && db.run) {
+    const sess = activeSession();
+    if (activeAccountFn) activeAccountFn();
+    clearTimers();
+    if (sess) sess.int++;
+    save(); home();
+  }
+});
+
+function home() {
+  clearTimers();
+  activeAccountFn = null;
+  const snap = CognitiveProfileManager.snapshot(db);
+  const aStat = snap.assessmentStatus;
+  const showOnboarding = !snap.profileConfig.onboardingDone && !db.trials.length && !snap.hasExternalProfile;
+
+  render(`${warnStorage()}
+    ${showOnboarding ? `<div class="card">
+      <h3>Prima configurazione — Profilo cognitivo iniziale</h3>
+      <p>Hai già una valutazione cognitiva documentata (es. WAIS-IV)? Puoi registrarla e iniziare subito ad allenarti senza ripetere il test iniziale.</p>
+      <div class="row">
+        ${btn('onbManual', 'Inserisci risultati esterni', 'p')}
+        ${btn('onbDirect', 'Avvia senza dati precedenti')}
+      </div>
+    </div>` : ''}
+    <div class="box">
+      <b>Profilo storico esterno:</b> ${snap.hasExternalProfile ? `${snap.externalProfile.length} valutazione/i registrata/e (${snap.externalProfile.map(x => escHtml(x.instrument)).join(', ')})` : 'non inserito'}<br>
+      <b>Valutazione iniziale MINDSTEP (facoltativa):</b> ${aStat.complete ? 'completata' : aStat.inProgress ? `in corso (${aStat.doneCount}/${aStat.total})` : 'non eseguita — puoi allenarti subito'}
+    </div>
+    <div class="row">
+      ${db.run ? btn('res', 'Riprendi sessione', 'p') : ''}
+      ${btn('train', 'Inizia direttamente l’allenamento', db.run ? '' : 'p')}
+      ${btn('prof', 'Profilo cognitivo iniziale')}
+      ${btn('val', aStat.inProgress ? 'Riprendi valutazione' : 'Valutazione iniziale (facoltativa)')}
+      ${btn('tr', 'Prove pratiche')}
+    </div>
+    <h2>Domini MINDSTEP (baseline operativa progressiva)</h2>
+    ${Object.entries(DOMAINS).map(([k, name]) => {
+      const op = snap.operationalProfile[k], d = op.stats;
+      const summary = d.totalN === 0
+        ? `<small>${escHtml(op.label)}${d.legacyCount ? ` · (${d.legacyCount} prove storiche v0.1/v0.2 archiviate separatamente)` : ''}</small>`
+        : `<b>Acc: ${d.accuracyPct}%</b> · <small>Mediana corretta: ${fmtSec(d.medianMs)} · ${escHtml(op.label)}${d.legacyCount ? ` · +${d.legacyCount} storiche` : ''}</small>`;
+      return `<div class="card" style="padding:10px"><button type="button" data-d="${k}">${escHtml(name)}</button><p style="margin:6px 0 0">${summary}</p></div>`;
+    }).join('')}
+    <h2>Ultime sessioni</h2>
+    ${db.sessions.slice(-5).reverse().map(s => `<p>${fmtDate(s.s)} — ${escHtml(s.kind)}${s.dom ? ` (${escHtml(DOMAINS[s.dom])})` : ''}${s.complete ? '' : ' (incompleta)'}${s.int ? ` · interruzioni: ${s.int}` : ''}</p>`).join('') || '<p class="mut">Nessuna sessione registrata.</p>'}`);
+
+  on('[data-a=onbManual]', () => showProfile(null, 'manual'));
+  on('[data-a=onbDirect]', () => { BaselineManager.configure(db, 'direct_no_data', true); save(); home(); });
+  on('[data-a=res]', runBlock);
+  on('[data-a=train]', () => setupSession(null));
+  on('[data-a=prof]', () => showProfile());
+  on('[data-a=val]', () => setupSession('valutazione'));
+  on('[data-a=tr]', () => setupSession('trasferimento'));
+  on('[data-d]', b => setupSession(null, b.dataset.d));
+}
+
+function showProgress(banner = '') {
+  clearTimers();
+  activeAccountFn = null;
+  let html = `${warnStorage()}${banner ? `<div class="box">${escHtml(banner)}</div>` : ''}<h2>Progressi (profilo operativo MINDSTEP)</h2>`;
+  const ctxSessions = (db.sessions || []).filter(s => isNum(s.q) || isNum(s.f) || isNum(s.c) || s.n === true);
+  if (!db.trials.length && !ctxSessions.length) return render(html + '<p class="mut">Ancora nessun dato operativo. Completa almeno una prova.</p>');
+
+  for (const k of Object.keys(ALL_DOMAINS)) {
+    const rep = ProgressTracker.domainReport(k, db);
+    if (!rep.summary.n && !rep.summary.legacyCount && !rep.summary.secOmittedCount) continue;
+    const s = rep.summary;
+    const accVals = rep.bySession.map(x => x.accuracyPct);
+    const timeVals = rep.bySession.filter(x => x.medianMs !== null).map(x => Number((x.medianMs / 1000).toFixed(2)));
+    const maxTime = timeVals.length ? Math.max(2, Math.ceil(Math.max(...timeVals) * 1.15)) : 5;
+
+    html += `<section class="card">
+      <h3>${escHtml(rep.title)} <span class="badge">n = ${s.n}</span></h3>
+      ${s.legacyCount ? `<div class="box warn"><small>${s.legacyCount} prove storiche (v0.1/v0.2) conservate ma escluse dalle medie v0.4 perché non equivalenti metodologicamente.</small></div>` : ''}
+      ${s.secOmittedCount ? `<div class="box warn"><small>${s.secOmittedCount} prove con compito secondario omesso conservate nello storico ma escluse da baseline e statistiche di interferenza.</small></div>` : ''}
+      ${s.n === 0 ? '<p class="mut">Nessuna prova con metodologia v0.3/v0.4.</p>' : `
+      ${rep.comparableWarning ? `<div class="box warn"><small>Livelli diversi (${s.minLv}–${s.maxLv}): non confrontare direttamente senza considerare la difficoltà.</small></div>` : ''}
+      ${svgChart('Accuratezza per sessione (%)', accVals, 100, '%')}
+      ${timeVals.length ? svgChart('Tempo mediano risposte corrette (s)', timeVals, maxTime, ' s', '#c88a1e') : ''}
+      <table>
+        <tr><th>Metrica</th><th>Valore</th></tr>
+        <tr><td>Sessioni / Esercizi</td><td>${s.sessionsCount} / ${s.exercisesCount}</td></tr>
+        <tr><td>Accuratezza media</td><td>${s.accuracyPct}%</td></tr>
+        <tr><td>Errori / Omissioni</td><td>${s.errors} / ${s.omissions}</td></tr>
+        <tr><td>Tempo mediano corretto / IQR</td><td>${fmtSec(s.medianMs)} / ${fmtSec(s.iqrMs)}</td></tr>
+        <tr><td>Tempo mediano errori (diagnostico)</td><td>${fmtSec(s.errorMedianMs)}</td></tr>
+        <tr><td>Difficoltà (media / range)</td><td>${s.avgLv} (${s.minLv}–${s.maxLv})</td></tr>
+        <tr><td>Affidabilità stimata</td><td>${escHtml(s.reliability)}</td></tr>
+      </table>
+      ${rep.extraStream && rep.extraStream.n ? `<p class="mut"><b>Go/No-Go & Vigilanza:</b> Hit ${rep.extraStream.hits} (${fmtPct(rep.extraStream.hitRate)}) · Miss ${rep.extraStream.misses} · FA ${rep.extraStream.falseAlarms} (${fmtPct(rep.extraStream.faRate)}) · CR ${rep.extraStream.correctRejections} (${fmtPct(rep.extraStream.crRate)}) · Acc. bilanciata ${fmtPct(rep.extraStream.balancedAcc)} · RT Hit ${fmtSec(rep.extraStream.hitMedianMs)}.</p>` : ''}
+      <p class="mut">Prima sessione: ${fmtPct(rep.exposure.first.acc)} (n=${rep.exposure.first.n}) · Nuove varianti: ${fmtPct(rep.exposure.newVariant.acc)} (n=${rep.exposure.newVariant.n}) · Ripetute: ${fmtPct(rep.exposure.repeat.acc)} (n=${rep.exposure.repeat.n}).</p>`}`;
+
+    if (rep.extraWords && (rep.extraWords.freeCount || rep.extraWords.recCount || rep.extraWords.secOmitted)) {
+      const wm = rep.extraWords;
+      html += `<p class="mut"><b>Dettaglio memoria parole:</b> libero ${fmtPct(wm.freeAcc)} (n=${wm.freeCount}, intrusioni medie ${wm.avgIntrusions ?? '–'}, ordine ${fmtPct(wm.avgOrderAcc)}).<br>Riconoscimento ${fmtPct(wm.recBalAcc)} (n=${wm.recCount}, sensibilità ${fmtPct(wm.avgSens)}, specificità ${fmtPct(wm.avgSpec)}).<br>Calcolo intermedio completato: ${fmtPct(wm.secAcc)} (n=${wm.secCount}, mediana ${fmtSec(wm.secMedianMs)}; omessi esclusi: ${wm.secOmitted}).</p>`;
+    }
+    if (rep.extraSwitch && (rep.extraSwitch.nSwitch || rep.extraSwitch.nRepeat)) {
+      const sw = rep.extraSwitch;
+      html += `<p class="mut"><b>Cambio di regola (solo risposte corrette):</b> switch ${fmtSec(sw.switchMedMs)} (ok=${sw.nSwitchCorrect}/${sw.nSwitch}) · repeat ${fmtSec(sw.repeatMedMs)} (ok=${sw.nRepeatCorrect}/${sw.nRepeat}) · switch cost: ${sw.available ? `${sw.switchCostMs} ms` : 'campione insufficiente'}.</p>`;
+    }
+    html += `</section>`;
+  }
+
+  /* P1-2: Ripristino sezione Contesto soggettivo delle sessioni (q, f, c, n) */
+  if (ctxSessions.length) {
+    const sleepVals = ctxSessions.filter(s => isNum(s.q)).map(s => s.q);
+    const fatigueVals = ctxSessions.filter(s => isNum(s.f)).map(s => s.f);
+    const concVals = ctxSessions.filter(s => isNum(s.c)).map(s => s.c);
+    html += `<section class="card">
+      <h3>Contesto soggettivo delle sessioni</h3>
+      <p class="mut">Osservazioni personali raccolte prima delle sessioni (non costituiscono misure cliniche e non modificano i punteggi).</p>
+      ${svgChart('Qualità del sonno (1–5)', sleepVals, 5)}
+      ${svgChart('Stanchezza (1–5)', fatigueVals, 5)}
+      ${svgChart('Concentrazione percepita (1–5)', concVals, 5)}
+      <div class="tablewrap"><table>
+        <tr><th>Data</th><th>Sessione</th><th>Sonno</th><th>Stanchezza</th><th>Concentrazione</th><th>Confusione</th></tr>
+        ${ctxSessions.slice(-10).reverse().map(s => `<tr>
+          <td>${fmtDate(s.s)}</td>
+          <td>${escHtml(s.kind)}</td>
+          <td>${isNum(s.q) ? s.q : '–'}</td>
+          <td>${isNum(s.f) ? s.f : '–'}</td>
+          <td>${isNum(s.c) ? s.c : '–'}</td>
+          <td>${s.n ? 'Sì' : 'No'}</td>
+        </tr>`).join('')}
+      </table></div>
+    </section>`;
+  }
+
+  render(html);
+}
+
+function showMethod() {
+  clearTimers();
+  activeAccountFn = null;
+  render(`${warnStorage()}
+    <h2>Metodo, classificazione e limiti (0.4.1)</h2>
+    <div class="box">
+      <b>Classificazione A / B / C:</b>
+      <ul>
+        <li><b>A. Misura validata:</b> <em>nessuna</em> prodotta dagli esercizi MINDSTEP. (Eventuali valutazioni esterne inserite nel Profilo restano distinte e appartengono allo strumento originale.)</li>
+        <li><b>B. Principio derivato dalla letteratura:</b> paradigmi semplificati (span seriale, riordino, richiamo libero con normalizzazione italiana e penalità intrusioni, riconoscimento 50/50, ricerca visiva, vigilanza e Go/No-Go valutati su sensibilità/specificità, task switching bilanciato con switch cost su sole risposte corrette, digit-symbol costante).</li>
+        <li><b>C. Misura sperimentale proprietaria:</b> soglie adattive, pianificazione, ottimizzazione e prove pratiche.</li>
+      </ul>
+    </div>
+    <h3>Catalogo sintetico (${Object.keys(EX).length} esercizi)</h3>
+    <div class="tablewrap"><table>
+      <tr><th>Dominio</th><th>Esercizio</th><th>Blocco</th><th>Cat.</th><th>Fattori confondenti</th></tr>
+      ${Object.values(EX).map(e => `<tr><td>${e.dom}</td><td>${escHtml(e.name)}</td><td>${e.size}</td><td>${e.cat}</td><td><small>${escHtml(e.confounders)}</small></td></tr>`).join('')}
+    </table></div>`);
+}
+
+function showData() {
+  clearTimers();
+  activeAccountFn = null;
+  render(`${warnStorage()}
+    <h2>Gestione dei dati (solo su questo dispositivo)</h2>
+    <p class="mut">Schema attuale: v${SCHEMA_VERSION} (chiave <code>${STORAGE_KEY}</code>). Prove: ${db.trials.length} · Sessioni: ${db.sessions.length} · Valutazioni esterne: ${(db.externalAssessments || []).length}.</p>
+    <div class="row">
+      ${btn('exp', 'Esporta JSON completo', 'p')}
+      ${btn('del', 'Cancella tutto', 'danger')}
+    </div>
+    <div class="card">
+      <label for="impFile"><b>Importa un backup JSON (v1, v2, v3 o v4):</b></label>
+      <p><input type="file" id="impFile" accept=".json,application/json"></p>
+      <p class="mut">I dati attuali restano intatti se il file importato non supera la validazione.</p>
+    </div>
+    <div id="dataMsg"></div>
+    <textarea id="jsonOut" rows="8" style="width:100%" readonly hidden aria-label="Anteprima JSON esportato"></textarea>`);
+
+  const msgEl = document.getElementById('dataMsg');
+  on('[data-a=exp]', () => {
+    const json = ExportManager.stringify(db);
+    ExportManager.download(json);
+    const ta = document.getElementById('jsonOut');
+    ta.value = json; ta.hidden = false;
+    msgEl.innerHTML = '<div class="box">Backup v4 esportato (include profilo esterno e dati operativi separati).</div>';
+  });
+  on('[data-a=del]', () => {
+    if (confirm('Cancellare definitivamente tutti i dati di MINDSTEP 0.4.1 su questo dispositivo?')) {
+      db = blankDb(); save(); home();
+    }
+  });
+  document.getElementById('impFile').onchange = async e => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    try {
+      const imported = ExportManager.parseImport(await file.text());
+      if (confirm(`Backup valido (${imported.trials.length} prove, ${(imported.externalAssessments || []).length} valutazioni esterne). Sostituire i dati attuali?`)) {
+        db = imported; save(); home();
+      }
+    } catch (err) {
+      msgEl.innerHTML = `<div class="box warn"><b>Importazione annullata:</b> ${escHtml(err.message)}</div>`;
+    } finally {
+      e.target.value = '';
+    }
+  };
+}
+
+const nav = document.getElementById('nav');
+[
+  ['Panoramica', home],
+  ['Profilo', () => showProfile()],
+  ['Progressi', () => showProgress()],
+  ['Metodo', showMethod],
+  ['Dati', showData]
+].forEach(([label, handler]) => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.textContent = label;
+  b.onclick = () => {
+    if (live && db.run) {
+      if (activeAccountFn) activeAccountFn();
+      const s = activeSession(); if (s) s.int++;
+      save();
+    }
+    handler();
+  };
+  nav.appendChild(b);
+});
+
+home();
+})();
+</script>
+</body>
+</html>

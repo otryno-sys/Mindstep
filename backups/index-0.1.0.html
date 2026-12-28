@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MINDSTEP 0.1</title>
+<style>
+:root{--bg:#eef2f1;--card:#fff;--ink:#17282b;--mut:#566a6d;--line:#c5d2d0;--acc:#0b6e69;--on:#fff;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#101b1e;--card:#18272a;--ink:#e4eeec;--mut:#9fb4b4;--line:#34494c;--acc:#5cc4ba;--on:#08211f}}
+*{box-sizing:border-box}body{margin:0 auto;max-width:640px;padding:16px;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+h1{margin:0;letter-spacing:.04em}h2{font-size:1.2rem;margin:20px 0 8px}p{margin:8px 0}small{color:var(--mut)}
+button,input,select{font:inherit;min-height:46px;padding:8px 14px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+button{cursor:pointer}button.p{background:var(--acc);color:var(--on);border-color:var(--acc)}
+nav,.row{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.box{background:var(--card);border-left:4px solid var(--acc);padding:10px 12px;margin:8px 0}
+.stim{font-size:1.8rem;text-align:center;padding:28px 4px;white-space:pre-line;word-break:break-word}
+table{width:100%;border-collapse:collapse;font-size:.85rem}td,th{border-bottom:1px solid var(--line);padding:4px;text-align:left}
+svg{width:100%;background:var(--card)}
+</style></head><body>
+<h1>MINDSTEP</h1><small>Conoscere, allenare e sviluppare le proprie capacità cognitive.</small>
+<nav id="nav"></nav><main id="app"></main>
+<script>
+(()=>{
+'use strict';
+const D={M:'Memoria',A:'Attenzione',R:'Ragionamento',V:'Velocità',E:'Funzioni esecutive'};
+const rnd=n=>Math.floor(Math.random()*n),pick=a=>a[rnd(a.length)],mix=a=>a.map(v=>[Math.random(),v]).sort((x,y)=>x[0]-y[0]).map(x=>x[1]);
+const digits=n=>Array.from({length:n},()=>rnd(10)).join('');
+const WORDS='casa fiume pane sedia nuvola chiave albero treno libro sale ponte luna vetro campo rete'.split(' ');
+
+/* ---------- ExerciseEngine: ogni prova genera {q,a,opts,flash,fms,ms,type} ---------- */
+const order=(q,steps)=>({type:'order',q,opts:mix(steps),a:steps.join('>'),ms:45000});
+const choice=(q,a,opts,ms=30000)=>({q,a:String(a),opts:mix(opts.map(String)),ms});
+const stream=(l,q,go)=>{const x=Math.random()<.3,s=x?'X':pick('KMNVYZ'.split(''));return{type:'stream',q,flash:s,a:String(go(x)),ms:1500-l*150}};
+const EX={
+ seq:['M','Cifre in sequenza',l=>{const a=digits(3+l);return{flash:a,fms:a.length*800,q:'Scrivi le cifre nello stesso ordine',a,ms:30000}}],
+ words:['M','Parole dopo un intervallo',l=>{const w=mix(WORDS).slice(0,2+l),x=2+rnd(8),y=2+rnd(8);return{flash:w.join('\n'),fms:w.length*1500,mid:{q:`Prima calcola: ${x} × ${y}`},q:'Ora scrivi le parole, separate da spazi',a:w.join(' '),type:'words',ms:60000}}],
+ sort:['M','Riordino in memoria',l=>{const d=digits(2+l);return{flash:d,fms:d.length*800,q:'Scrivi le cifre in ordine crescente',a:[...d].sort().join(''),ms:30000}}],
+ find:['A','Ricerca di simboli',l=>{const g=Array.from({length:20+l*8},()=>pick(['◆','◇','◇','○']));return choice(g.join(' ')+'\nQuanti ◆?',g.filter(c=>c=='◆').length,[0,1,2,-1].map(d=>g.filter(c=>c=='◆').length+(d<0?-1:d)))}],
+ odd:['A','Elemento anomalo',l=>{const n=6+l*3,i=rnd(n),[b,o]=pick([['O','Q'],['E','F'],['8','3'],['b','d']]);return choice(Array.from({length:n},(_,k)=>`${k+1}:${k==i?o:b}`).join('  ')+'\nQuale posizione è diversa?',i+1,[i+1,(i+1)%n+1,(i+2)%n+1,(i+3)%n+1])}],
+ watch:['A','Attenzione sostenuta',l=>stream(l,'Tocca SOLO quando compare X',x=>x)],
+ num:['R','Sequenze numeriche',l=>{const s=1+rnd(9),d=1+rnd(2+l),m=l>2,v=[s];for(let i=0;i<4;i++)v.push(v[i]+d+(m?i:0));const a=v.pop();return choice(v.join(', ')+', ?',a,[a,a+d+1,a-1,a+d+3])}],
+ shape:['R','Relazioni tra forme',l=>{const p=mix(['▲','■','●','◆']).slice(0,l>2?4:3),s=Array.from({length:8},(_,i)=>p[i%p.length]),a=s.pop();return choice(s.join(' ')+' ?',a,['▲','■','●','◆'])}],
+ logic:['R','Deduzioni',l=>{const n=mix(['Ada','Bruno','Carla','Dino','Elsa','Franco']).slice(0,l>2?4:3);const c=mix(n.slice(1).map((x,i)=>`${n[i]} è più alto/a di ${x}`));const hi=Math.random()<.5;return choice(c.join('. ')+`.\nChi è ${hi?'il più alto':'il più basso'}?`,hi?n[0]:n.at(-1),n,45000)}],
+ rule:['R','Trova la regola',l=>{const m=2+rnd(l),k=rnd(5),f=x=>x*m+k,a=f(7);return choice(`2 → ${f(2)}\n4 → ${f(4)}\n5 → ${f(5)}\n7 → ?`,a,[a,a+m,a-1,a+1])}],
+ same:['V','Confronto di simboli',l=>{const a=digits(3+l),e=Math.random()<.5,i=rnd(a.length),b=e?a:a.slice(0,i)+(+a[i]+1)%10+a.slice(i+1);return choice(a+'\n'+b,e?'Uguali':'Diversi',['Uguali','Diversi'],7000-l*700)}],
+ parity:['V','Classificazione rapida',l=>{const n=rnd(10**Math.min(l,3))+1;return choice(n,n%2?'Dispari':'Pari',['Pari','Dispari'],5000-l*500)}],
+ switch:['E','Cambio di regola',l=>{const n=pick([1,2,3,4,6,7,8,9]),p=Math.random()<.5;return choice(`${p?'PARITÀ':'GRANDEZZA'}\n${n}`,p?(n%2?'Sinistra':'Destra'):(n>5?'Destra':'Sinistra'),['Sinistra','Destra'],6000-l*600)}],
+ stop:['E','Inibizione',l=>stream(l,'Tocca sempre, TRANNE quando compare X',x=>!x)],
+ plan:['E','Pianificazione',l=>order('Tocca le fasi in un ordine possibile e corretto',pick([['Carteggiare','Spolverare','Applicare il fondo','Attendere l’essiccazione','Applicare la finitura'],['Fare la lista','Comprare gli ingredienti','Lavare le verdure','Tagliare','Cuocere'],['Scegliere la data','Prenotare il viaggio','Preparare la valigia','Partire','Arrivare']]).slice(0,l>2?5:4))],
+ limit:['E','Problema con vincoli',l=>{const b=10+l*5,a=b-1;return choice(`Budget ${b} €. Devi comprare ESATTAMENTE 2 articoli, spendendo il più possibile.`,`${a-4} + 4`,[`${a-4} + 4`,`${a-5} + 3`,`${b-2} + 3`,`${a-6} + 4`],45000)}],
+ /* prove di trasferimento, escluse dall'allenamento */
+ tInstr:['T','Più istruzioni',()=>{const s=mix(['chiudi la finestra','prendi le chiavi','spegni la luce','chiama Luca','riempi la borraccia']).slice(0,4);return{...order('Ripeti le azioni nell’ordine letto',s),flash:s.join('\n'),fms:7000}}],
+ tOrg:['T','Organizzare un’attività',()=>order('Organizza la spedizione di un pacco',['Controllare l’oggetto','Imballare','Pesare il pacco','Pagare in base al peso','Consegnare al corriere'])],
+ tErr:['T','Errore in un procedimento',()=>pick([choice('1. Riempi il bollitore\n2. Versa l’acqua nella tazza\n3. Accendi il bollitore\n4. Aggiungi il tè\nQuale passo è fuori posto?',2,[1,2,3,4]),choice('1. Scrivi l’email\n2. Premi Invia\n3. Allega il file promesso\n4. Archivia\nQuale passo è fuori posto?',2,[1,2,3,4])])],
+ tInfo:['T','Informazioni insieme',()=>{const h=8+rnd(3),m=20+rnd(3)*5,v=15+rnd(3)*5;return choice(`Devi arrivare alle ${h+1}:00. Il viaggio dura ${m} minuti e la preparazione ${v}. Vuoi 10 minuti di margine. Quanti minuti prima delle ${h+1}:00 inizi?`,m+v+10,[m+v+10,m+v,m+10,m+v+20],60000)}],
+ tFlex:['T','Cambiare strategia',()=>pick([choice('Vai in bici (15 min); con pioggia prendi il bus (25 min); se il bus sciopera, auto (20 min). Piove e c’è sciopero. Che cosa usi?','Auto',['Auto','Bici','Bus']),choice('Paghi con carta; sotto 5 € in contanti; se non hai contanti, carta. Spesa 3 €, portafoglio vuoto. Come paghi?','Carta',['Carta','Contanti','Non paghi'])])]
+};
+const norm=s=>String(s).toLowerCase().trim().split(/\s+/);
+const ExerciseEngine={make:(id,l)=>EX[id][2](l),
+ score:(it,r)=>it.type=='words'?norm(it.a).filter(w=>norm(r).includes(w)).length/Math.max(norm(it.a).length,norm(r).length):+(String(r).trim()===it.a)};
+
+/* ---------- StorageManager ---------- */
+const KEY='mindstep01',blank=()=>({v:1,trials:[],sessions:[],levels:{},history:[],run:null});
+const num=x=>Number.isFinite(x);
+const StorageManager={ok:true,
+ valid(d){return d&&d.v===1&&Array.isArray(d.trials)&&d.trials.every(t=>t&&EX[t.ex]&&num(t.acc)&&num(t.ms)&&num(t.lv)&&num(t.s))&&Array.isArray(d.sessions)&&d.sessions.every(s=>s&&num(s.s)&&(s.f===null||num(s.f)))&&Array.isArray(d.history)&&d.levels&&typeof d.levels=='object'},
+ load(){try{const raw=localStorage.getItem(KEY);if(!raw)return blank();const d=JSON.parse(raw);if(this.valid(d))return d;localStorage.setItem(KEY+'_corrotto',raw)}catch(e){this.ok=false}return blank()},
+ save(d){try{localStorage.setItem(KEY,JSON.stringify(d));this.ok=true}catch(e){this.ok=false}}};
+let db=StorageManager.load();
+const save=()=>StorageManager.save(db);
+
+/* ---------- Statistiche e difficoltà ---------- */
+const mean=a=>a.reduce((x,y)=>x+y,0)/a.length,med=a=>[...a].sort((x,y)=>x-y)[a.length>>1],pct=a=>a.length?Math.round(mean(a)*100)+'%':'–';
+const StatisticsEngine={
+ domain(k,trials){const t=trials.filter(t=>EX[t.ex][0]==k),r=t.slice(-40);
+  if(t.length<20||new Set(r.map(t=>t.ex)).size<2)return{n:t.length,score:null};
+  return{n:t.length,score:Math.round(mean(r.map(t=>t.acc*(40+12*t.lv)))),rel:t.length<40||new Set(t.map(t=>t.s)).size<3?'bassa':'moderata'}}};
+/* blocchi di almeno 4 risposte: sale dopo 2 blocchi buoni di fila, scende se uno va male */
+const AdaptiveDifficultyEngine={update(st,acc,ms,n){
+ if(n<4)return st;
+ const slowOrSloppy=st.prev&&ms<st.prev.ms&&acc<st.prev.acc;
+ let{lv,good}=st;
+ good=acc>=.85&&!slowOrSloppy?good+1:0;
+ if(good>=2&&lv<5){lv++;good=0}else if(acc<.55&&lv>1){lv--;good=0}
+ return{lv,good,prev:{acc,ms}}}};
+
+/* ---------- Interfaccia e sessioni ---------- */
+const app=typeof document!='undefined'&&document.getElementById('app');
+globalThis.MS={EX,ExerciseEngine,StorageManager,StatisticsEngine,AdaptiveDifficultyEngine,blank};
+if(!app)return;
+let timers=[],live=null;
+const clear=()=>{timers.forEach(clearTimeout);timers=[];live=null};
+const later=(f,ms)=>timers.push(setTimeout(f,ms));
+const $=(h)=>{app.innerHTML=h};
+const on=(sel,f)=>app.querySelectorAll(sel).forEach(e=>e.onclick=()=>f(e));
+const btn=(a,t,c='')=>`<button class="${c}" data-a="${a}">${t}</button>`;
+const date=s=>new Date(s).toLocaleDateString('it-IT');
+const warn=()=>StorageManager.ok?'':'<p class="box">Il salvataggio non è disponibile qui: esporta il JSON prima di chiudere.</p>';
+
+/* AssessmentEngine: tutte le prove di allenamento, una volta, a livello 2 */
+const AssessmentEngine={queue:()=>Object.keys(EX).filter(k=>EX[k][0]!='T'),
+ done:()=>db.sessions.some(s=>s.kind=='valutazione'&&s.complete)};
+
+function setup(kind,dom){
+ const sel=(id,t)=>`<p>${t} <select id="${id}"><option value="">non indico</option>${[1,2,3,4,5].map(n=>`<option>${n}</option>`).join('')}</select></p>`;
+ $(`<h2>Come stai oggi? (facoltativo, 1 = poco, 5 = molto)</h2>${sel('q','Qualità del sonno')}${sel('f','Stanchezza')}${sel('c','Concentrazione')}<p><label><input type="checkbox" id="n"> Sento confusione mentale</label></p><div class="row">${kind?btn('go','Inizia','p'):[5,10,20].map(m=>btn(m,m+' minuti','p')).join('')}</div>`);
+ on('[data-a]',b=>{
+  if(db.run&&!confirm('C’è una sessione in sospeso. Sostituirla?'))return;
+  const v=id=>+document.getElementById(id).value||null;
+  let q=kind=='valutazione'?AssessmentEngine.queue():kind=='trasferimento'?Object.keys(EX).filter(k=>EX[k][0]=='T'):mix(AssessmentEngine.queue().filter(k=>!dom||EX[k][0]==dom));
+  const s=Date.now();
+  db.sessions.push({s,kind:kind||'allenamento',q:v('q'),f:v('f'),c:v('c'),n:document.getElementById('n').checked,int:0,complete:false});
+  db.run={s,q,i:0,block:[],left:kind?null:+b.dataset.a*60000};save();trial()});
+}
+const session=()=>db.sessions.find(x=>x.s==db.run.s);
+
+function trial(){
+ clear();const R=db.run,id=R.q[R.i%R.q.length],kind=session().kind,st=db.levels[id]||{lv:2,good:0},lv=kind=='trasferimento'||kind=='valutazione'?2:st.lv;
+ const it=ExerciseEngine.make(id,lv),size=it.type=='stream'?12:kind=='trasferimento'?1:4,t0=Date.now();
+ const head=`<small>${EX[id][1]}, livello ${lv}, ${R.block.length+1} di ${size}</small>`;
+ const stop=btn('x','Metti in pausa');
+ const screen=(h,f)=>{$(head+h+`<div class="row">${stop}</div>`);on('[data-a=x]',()=>{session().int++;tick();save();home()});f&&f()};
+ let counted=false;const tick=()=>{if(!counted&&R.left!=null)R.left-=Date.now()-t0;counted=true};
+ const finish=(resp)=>{
+  clear();const ms=Math.round(performance.now()-start),miss=resp===null;
+  const acc=it.type=='stream'?+((it.a=='true')===!miss):miss?0:ExerciseEngine.score(it,resp);
+  const om=miss&&(it.type!='stream'||it.a=='true');
+  const tr={s:R.s,ex:id,lv,acc,ms,om};db.trials.push(tr);R.block.push(tr);tick();
+  if(R.block.length>=size){
+   if(kind=='allenamento'){const n=AdaptiveDifficultyEngine.update(st,mean(R.block.map(t=>t.acc)),med(R.block.map(t=>t.ms)),size);db.levels[id]=n;if(n.lv!=lv)db.history.push({s:R.s,ex:id,lv:n.lv})}
+   R.i++;R.block=[];
+   if(R.left!=null?R.left<=0:R.i>=R.q.length){session().complete=true;db.run=null;save();return progress()}
+  }
+  save();
+  if(it.type=='stream')return later(trial,400);
+  screen(`<div class="stim">${om?'Nessuna risposta':acc==1?'Corretto':acc?'In parte corretto':'Errato'}</div><div class="row">${btn('n','Continua','p')}</div>`,()=>on('[data-a=n]',trial))};
+ let start;
+ const ask=()=>{
+  let h=`<p class="stim" style="font-size:1.2rem">${it.q}</p>`,seq=[];
+  if(it.type=='stream')h+=`<div class="stim">${it.flash}</div><div class="row">${btn('tap','Tocca','p')}</div>`;
+  else if(it.opts)h+=`<div class="row">${it.opts.map((o,i)=>btn(i,o)).join('')}</div>`;
+  else h+=`<div class="row"><input id="r" autocomplete="off" inputmode="${it.type=='words'?'text':'numeric'}">${btn('ok','Conferma','p')}</div>`;
+  screen(h,()=>{start=performance.now();live=true;later(()=>finish(null),it.ms);
+   on('[data-a]:not([data-a=x])',b=>{
+    if(b.dataset.a=='tap')return finish('tap');
+    if(b.dataset.a=='ok')return finish(document.getElementById('r').value);
+    const o=it.opts[+b.dataset.a];
+    if(it.type!='order')return finish(o);
+    b.disabled=true;seq.push(o);b.textContent=seq.length+'. '+o;if(seq.length==it.opts.length)finish(seq.join('>'))})})};
+ const after=()=>{if(!it.mid)return ask();screen(`<div class="stim">${it.mid.q}</div>`);live=true;later(ask,7000)};
+ const show=()=>{if(!it.flash||it.type=='stream')return ask();live=true;screen(`<div class="stim">${it.flash}</div>`);later(after,it.fms)};
+ if(it.type=='stream'&&R.block.length)show();
+ else screen(`<p class="stim" style="font-size:1.2rem">${it.type=='stream'?it.q:'Preparati'}</p><div class="row">${btn('s','Via','p')}</div>`,()=>on('[data-a=s]',show));
+}
+/* uscita dall'app durante una prova: interruzione, la prova viene rigenerata */
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&live&&db.run){clear();session().int++;save();home()}});
+
+function home(){
+ clear();
+ $(warn()+`<div class="box">Valutazione iniziale: <b>${AssessmentEngine.done()?'completata':'da completare'}</b></div>
+ <div class="row">${db.run?btn('res','Riprendi la sessione','p'):''}${btn('val','Valutazione iniziale',db.run?'':'p')}${btn('train','Inizia una sessione')}${btn('tr','Prove pratiche')}</div>
+ <h2>Domini (tocca per allenare)</h2>`+Object.entries(D).map(([k,n])=>{const x=StatisticsEngine.domain(k,db.trials);return`<p><button data-d="${k}">${n}</button> ${x.score===null?`<small>Dati insufficienti per una valutazione attendibile (${x.n} prove)</small>`:`<b>${x.score}/100</b> <small>${x.n} prove, affidabilità ${x.rel}</small>`}</p>`}).join('')
+ +`<small>Indicatori sperimentali interni: non sono QI, percentili o diagnosi.</small><h2>Ultime sessioni</h2>${db.sessions.slice(-5).reverse().map(s=>`<p>${date(s.s)}, ${s.kind}${s.complete?'':' (incompleta)'}</p>`).join('')||'<p>Nessuna sessione. Inizia dalla valutazione.</p>'}`);
+ on('[data-a=res]',trial);on('[data-a=val]',()=>setup('valutazione'));on('[data-a=train]',()=>setup());on('[data-a=tr]',()=>setup('trasferimento'));on('[data-d]',b=>setup(null,b.dataset.d));
+}
+/* ---------- ProgressTracker ---------- */
+function chart(title,v,max){
+ if(!v.length)return'';
+ const p=v.map((y,i)=>[v.length<2?150:10+i*280/(v.length-1),70-y/max*60]);
+ return`<p>${title} <small>(ultimo: ${Math.round(v.at(-1))} su ${max})</small></p><svg viewBox="0 0 300 80" role="img" aria-label="${title}"><polyline fill="none" stroke="var(--acc)" stroke-width="2" points="${p.join(' ')}"/>${p.map(q=>`<circle cx="${q[0]}" cy="${q[1]}" r="3" fill="var(--acc)"/>`).join('')}</svg>`}
+function progress(){
+ clear();let h=warn()+'<h2>Progressi</h2>';
+ for(const[k,n]of Object.entries({...D,T:'Prove pratiche (trasferimento)'})){
+  const t=db.trials.filter(t=>EX[t.ex][0]==k);if(!t.length)continue;
+  const ids=[...new Set(t.map(t=>t.s))],by=ids.map(s=>t.filter(t=>t.s==s)),acc=by.map(b=>mean(b.map(t=>t.acc))*100);
+  const first=new Set(),seen={};t.forEach(x=>{seen[x.ex]??=x.s;if(seen[x.ex]==x.s)first.add(x)});
+  h+=`<h2>${n}</h2>`+chart('Accuratezza per sessione %',acc,100)+`<table><tr><th>Sessioni</th><th>Errori</th><th>Omissioni</th><th>Tempo mediano</th><th>Difficoltà max</th></tr><tr><td>${ids.length}</td><td>${t.filter(x=>x.acc<1&&!x.om).length}</td><td>${t.filter(x=>x.om).length}</td><td>${(med(t.map(x=>x.ms))/1000).toFixed(1)} s</td><td>${Math.max(...t.map(x=>x.lv))}</td></tr></table>
+  <p>Prima esposizione: ${pct([...first].map(x=>x.acc))}. Prove già conosciute: ${pct(t.filter(x=>!first.has(x)).map(x=>x.acc))}.</p>`;
+  if(ids.length>=6)h+=`<p>Prime 3 sessioni: ${Math.round(mean(acc.slice(0,3)))}%. Ultime 3: ${Math.round(mean(acc.slice(-3)))}%. Un aumento può dipendere dalla familiarità e la difficoltà può essere cambiata.</p>`;
+  if(k=='T')h+='<p class="box">Nessun trasferimento viene dichiarato: poche prove, spesso ripetute, non bastano a dimostrarlo.</p>';
+ }
+ h+=chart('Stanchezza dichiarata',db.sessions.filter(s=>s.f).map(s=>s.f),5);
+ $(h+(db.trials.length?'':'<p>Ancora nessun dato. Completa una prova.</p>'));
+}
+function method(){
+ clear();$(`<h2>Metodo e limiti</h2>
+<p><b>Cosa misura:</b> risposte, errori, omissioni e tempi in questi esercizi, su questo dispositivo.</p>
+<p><b>Cosa non misura:</b> QI, diagnosi, cause delle difficoltà o percentili. Non sostituisce una valutazione neuropsicologica professionale.</p>
+<p><b>Allenamento e riabilitazione:</b> allenare è ripetere compiti; la riabilitazione parte da una valutazione clinica, ha obiettivi personali ed è seguita da professionisti.</p>
+<p><b>Prestazione e capacità:</b> si migliora in un esercizio anche perché se ne impara il formato o una strategia. Questo non equivale a un aumento della capacità generale o del QI.</p>
+<p><b>Indicatore 0–100:</b> media sulle ultime 40 prove del dominio di accuratezza × (40 + 12 × livello). La velocità non vi entra. Soglie scelte per il prototipo, non validate.</p>`)}
+/* ---------- ExportManager ---------- */
+function data(){
+ clear();$(warn()+`<h2>I tuoi dati</h2><p>Restano su questo dispositivo.</p><div class="row">${btn('e','Esporta JSON','p')}${btn('d','Cancella tutto')}</div><p>Importa un backup: <input type="file" id="i" accept=".json,application/json"></p><textarea id="t" rows="6" style="width:100%" readonly hidden></textarea>`);
+ on('[data-a=e]',()=>{const j=JSON.stringify({...db,avviso:'Indicatori sperimentali, non clinici.',prove:Object.fromEntries(Object.entries(EX).map(([k,v])=>[k,v[1]]))},null,1);
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([j],{type:'application/json'}));a.download='mindstep-backup.json';a.click();
+  const t=document.getElementById('t');t.value=j;t.hidden=false});
+ on('[data-a=d]',()=>{if(confirm('Cancellare definitivamente tutti i dati?')){db=blank();save();home()}});
+ document.getElementById('i').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(!StorageManager.valid(d))throw 0;if(confirm('Sostituire i dati attuali con il backup?')){db=d;save();home()}}catch(x){alert('File non valido: scegli un backup di MINDSTEP.')}};
+}
+const nav=document.getElementById('nav');
+[['Panoramica',home],['Progressi',progress],['Metodo',method],['Dati',data]].forEach(([t,f])=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>{if(live&&db.run){session().int++;save()}f()};nav.append(b)});
+home();
+})();
+</script></body></html>
