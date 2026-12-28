@@ -1,0 +1,57 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'io.github.otrynosys.mindstep'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'io.github.otrynosys.mindstep'
+        minSdk 26
+        targetSdk 35
+        versionCode 500
+        versionName '0.5.0'
+    }
+
+    buildTypes {
+        debug {
+            minifyEnabled false
+            shrinkResources false
+            debuggable true
+        }
+        release {
+            minifyEnabled false
+            shrinkResources false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    // Single source of truth: copy root index.html into generated assets during build
+    def generatedAssetsDir = layout.buildDirectory.dir('generated/mindstepAssets')
+    def syncWebAsset = tasks.register('syncMindstepWebAsset', Copy) {
+        from(rootProject.file('../index.html'))
+        into(generatedAssetsDir)
+    }
+
+    sourceSets {
+        main {
+            assets.srcDir(generatedAssetsDir)
+        }
+    }
+
+    preBuild.dependsOn(syncWebAsset)
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+
+// Intentionally zero external dependencies: pure Android framework WebView + SAF.
+dependencies {
+}
